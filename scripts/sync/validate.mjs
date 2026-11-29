@@ -19,14 +19,14 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const argv = process.argv.slice(2);
-const file = argv.find((a) => !a.startsWith('--')) ?? 'data/products.json';
+const file = argv.find((a) => !a.startsWith('--')) ?? 'src/data/products.json';
 const opt = (name) => {
   const eq = argv.find((a) => a.startsWith(`${name}=`))?.split('=')[1];
   if (eq !== undefined) return eq;
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : undefined;
 };
-const allowlistFile = opt('--allowlist') ?? 'data/zero-price-allowed.json';
+const allowlistFile = opt('--allowlist') ?? 'src/data/zero-price-allowed.json';
 const manifestFile = opt('--manifest');
 const prevFile = opt('--prev');
 const raw = JSON.parse(readFileSync(resolve(ROOT, file), 'utf8'));

@@ -35,13 +35,17 @@ function walk(dir, out) {
    kỳ runner nào dùng /data/...) thì MỌI file đều bị loại và toàn bộ khối
    kiểm tra tĩnh bị bỏ qua mà script vẫn báo PASS — CI xanh trên một bộ
    check rỗng. */
+/* Mô hình src/ (nguồn) ↔ docs/ (output). Kiểm tĩnh đọc src/ (template,
+   css/js); kiểm output đọc docs/ (trang prerender, sitemap, robots). */
+const SRC = join(root, "src");
+const DOCS = join(root, "docs");
 const relPath = (f) => f.slice(root.length + 1).split("\\").join("/");
 /* san-pham/ và danh-muc/ là 644 trang SINH TỰ ĐỘNG bởi scripts/prerender.mjs
    — không kiểm tĩnh từng trang ở đây (sẽ nhân 644× các check template), mà
    kiểm riêng bằng khối "Prerender" bên dưới. Kiểm tĩnh chỉ chạy trên 12 file
    template gốc. */
 const GENERATED_DIRS = ["san-pham/", "danh-muc/"];
-const files = walk(root, []).filter((f) => {
+const files = walk(SRC, []).filter((f) => {
   const rel = relPath(f);
   return (
     /\.(html|css|js)$/.test(rel) &&
@@ -87,7 +91,7 @@ for (const f of files.filter((x) => x.endsWith(".html"))) {
   check("HTML có link favicon.svg: " + f.replace(root + "/", ""), src.includes('href="favicon.svg"'));
   check("HTML có menu Sản phẩm + nút hamburger + drawer mobile: " + f.replace(root + "/", ""), src.includes('data-nav="products"') && src.includes("Sản phẩm") && src.includes('class="nav-toggle"') && src.includes("☰") && src.includes('class="drawer-head"') && src.includes('id="nav-backdrop"') && src.includes('id="drawer-close"'));
 }
-const css = readFileSync(join(root, "assets/css/style.css"), "utf8");
+const css = readFileSync(join(SRC, "assets/css/style.css"), "utf8");
 check("CSS có breakpoint mobile 480px", css.includes("@media (max-width: 480px)"));
 check("CSS có breakpoint desktop 720px", css.includes("@media (min-width: 720px)"));
 check("CSS có kiểu nút Trước/Sau cho thư viện ảnh", css.includes(".gal-nav") && css.includes(".gal-count"));
@@ -142,14 +146,14 @@ check("footer mới: CSS có lưới .footer-grid 1 cột mobile + 2fr 1fr từ 
 /* Favicon #18: dùng chính logo Điệp Xuân MetallicBrown (path, màu nâu
    metallic #A83C12) thay cho chữ D nền navy vẽ tay trước đó — nên không
    còn >D< hay #10233a trong file. Chỉ kiểm SVG hợp lệ + đúng màu thương hiệu. */
-const favicon = existsSync(join(root, "favicon.svg")) ? readFileSync(join(root, "favicon.svg"), "utf8") : "";
+const favicon = existsSync(join(SRC, "favicon.svg")) ? readFileSync(join(SRC, "favicon.svg"), "utf8") : "";
 check(
   "favicon.svg tồn tại, là SVG hợp lệ, dùng màu nâu metallic #A83C12",
   favicon.includes("<svg") && favicon.includes("viewBox") && favicon.includes('fill="#A83C12"'),
   favicon ? "" : "(thiếu file favicon.svg)"
 );
 /* 2 địa điểm theo Google Business Profile (đã xác nhận 25/11/2026). */
-const siteJson = JSON.parse(readFileSync(join(root, "data/site.json"), "utf8"));
+const siteJson = JSON.parse(readFileSync(join(SRC, "data/site.json"), "utf8"));
 check("site.json: có 2 địa điểm", Array.isArray(siteJson.locations) && siteJson.locations.length === 2);
 const loc241 = (siteJson.locations || []).find((l) => l.id === "tran-hung-dao");
 const loc110 = (siteJson.locations || []).find((l) => l.id === "ly-thuong-kiet");
@@ -172,13 +176,13 @@ for (const f of files.filter((x) => x.endsWith(".html"))) {
   check("HTML có giờ cả 2 showroom (07:30–21:00): " + rel, (src.match(/07:30–21:00/g) || []).length === 2);
   check("HTML footer ghi cả 2 showroom: " + rel, src.includes("241 Trần Hưng Đạo · 110 Lý Thường Kiệt"));
 }
-const indexHtml = readFileSync(join(root, "index.html"), "utf8");
+const indexHtml = readFileSync(join(SRC, "index.html"), "utf8");
 check("trang chủ: không còn mục Danh mục sản phẩm (cat-title / category-grid)", !indexHtml.includes('id="cat-title"') && !indexHtml.includes('id="category-grid"'));
 check("trang chủ: không còn link Trang chủ (mục này đã bỏ khỏi nav, logo vẫn link index)", !indexHtml.includes('data-nav="home"'));
-const catHtmlFile = readFileSync(join(root, "danh-muc.html"), "utf8");
-const detailHtmlFile = readFileSync(join(root, "san-pham.html"), "utf8");
+const catHtmlFile = readFileSync(join(SRC, "danh-muc.html"), "utf8");
+const detailHtmlFile = readFileSync(join(SRC, "san-pham.html"), "utf8");
 check("trang danh mục / chi tiết: không active tĩnh, JS tự set Sản phẩm active", !catHtmlFile.includes('class="active"') && !detailHtmlFile.includes('class="active"'));
-const appJs = readFileSync(join(root, "assets/js/app.js"), "utf8");
+const appJs = readFileSync(join(SRC, "assets/js/app.js"), "utf8");
 check("app.js vẽ địa điểm từ site.locations", appJs.includes("[data-locations]") && appJs.includes("site.locations") && appJs.includes("locationsHTML"));
 check("app.js có placeholder ảnh + hiện Liên hệ khi giá 0", appJs.includes("PLACEHOLDER") && appJs.includes("Liên hệ") && appJs.includes("priceText"));
 check("app.js có logic trục biến thể từ biến thể thật", appJs.includes("variantAxes") && appJs.includes("matchVariant") && appJs.includes("otherValueOf"));
@@ -202,8 +206,8 @@ const POLICY_PAGES = [
   ["he-thong-cua-hang.html", "Hệ thống cửa hàng"],
 ];
 for (const [file, title] of POLICY_PAGES) {
-  check("chính sách: tồn tại " + file, existsSync(join(root, file)));
-  const src = existsSync(join(root, file)) ? readFileSync(join(root, file), "utf8") : "";
+  check("chính sách: tồn tại " + file, existsSync(join(SRC, file)));
+  const src = existsSync(join(SRC, file)) ? readFileSync(join(SRC, file), "utf8") : "";
   check("chính sách: " + file + " có tiêu đề đúng", src.includes("<title>" + title + " | DreamLand Điệp Xuân</title>"));
   check("chính sách: " + file + " có breadcrumb về trang chủ", src.includes('<a href="index.html">Trang chủ</a>'));
   check("chính sách: " + file + " có khối Cần hỗ trợ (Zalo + Gọi)", src.includes("Cần hỗ trợ?") && src.includes("zalo.me/0911825151") && src.includes("zalo.me/0363089565") && src.includes("tel:0911825151") && src.includes("tel:0363089565"));
@@ -230,16 +234,16 @@ for (const f of files.filter((x) => x.endsWith(".html"))) {
   check("header có logo Điệp Xuân tự host (SVG): " + rel, src.includes('src="assets/img/logo-diep-xuan.svg"'));
   check("logo cũ đã gỡ hết (không còn trỏ logo-diep-xuan.png): " + rel, !src.includes("logo-diep-xuan.png"));
 }
-check("logo Điệp Xuân tự host tồn tại (assets/img/logo-diep-xuan.svg)", existsSync(join(root, "assets/img/logo-diep-xuan.svg")));
-check("logo PNG cũ đã được gỡ khỏi repo (assets/img/logo-diep-xuan.png)", !existsSync(join(root, "assets/img/logo-diep-xuan.png")));
-const logoSvg = existsSync(join(root, "assets/img/logo-diep-xuan.svg")) ? readFileSync(join(root, "assets/img/logo-diep-xuan.svg"), "utf8") : "";
+check("logo Điệp Xuân tự host tồn tại (assets/img/logo-diep-xuan.svg)", existsSync(join(SRC, "assets/img/logo-diep-xuan.svg")));
+check("logo PNG cũ đã được gỡ khỏi repo (assets/img/logo-diep-xuan.png)", !existsSync(join(SRC, "assets/img/logo-diep-xuan.png")));
+const logoSvg = existsSync(join(SRC, "assets/img/logo-diep-xuan.svg")) ? readFileSync(join(SRC, "assets/img/logo-diep-xuan.svg"), "utf8") : "";
 check("logo SVG dùng màu nâu metallic #A83C12 (thống nhất với favicon)", logoSvg.includes('fill="#A83C12"'));
 check("logo SVG trùng favicon (1 nguồn hình duy nhất)", logoSvg.length > 0 && logoSvg === favicon);
 
 /* Router client (Phase 2) — kiểm code, không phải hành vi browser (phần
    hành vi được test bằng Chromium thật khi phát triển; ở đây chặn hồi quy
    cấu trúc: thiếu popstate/escape hatch là router sẽ phá nút Back). */
-const routerJs = existsSync(join(root, "assets/js/router.js")) ? readFileSync(join(root, "assets/js/router.js"), "utf8") : "";
+const routerJs = existsSync(join(SRC, "assets/js/router.js")) ? readFileSync(join(SRC, "assets/js/router.js"), "utf8") : "";
 check("router.js: tồn tại", routerJs.length > 0);
 check("router.js: xử lý popstate (nút Back/Forward)", routerJs.includes('addEventListener("popstate"'));
 check("router.js: dùng pushState + giữ vị trí cuộn", routerJs.includes("pushState") && routerJs.includes("scrollY"));
@@ -503,17 +507,19 @@ function makeEnv({ page, search, failProductFile }) {
        của app.js (dùng bản nhẹ catalog.json) — nhánh này từng khai MỌI sản
        phẩm là OutOfStock vì [].every() === true. */
     if (failProductFile && rel.startsWith("data/product/")) throw new Error("giả lập lỗi mạng");
-    const text = readFileSync(join(root, rel), "utf8");
+    /* Client thật fetch từ docs/ (Pages phục vụ /docs) — shim phải đọc
+       cùng chỗ để phản ánh đúng dữ liệu production. */
+    const text = readFileSync(join(DOCS, rel), "utf8");
     return { ok: true, status: 200, json: async () => JSON.parse(text) };
   };
   vm.createContext(sandbox);
-  vm.runInContext(readFileSync(join(root, "assets/js/app.js"), "utf8"), sandbox);
+  vm.runInContext(readFileSync(join(SRC, "assets/js/app.js"), "utf8"), sandbox);
   (doc._domHandlers.DOMContentLoaded || []).forEach((fn) => fn());
   return { sandbox, doc, byId, head: doc.head };
 }
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
-const products = JSON.parse(readFileSync(join(root, "data/products.json"), "utf8"));
-const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "utf8")).categories;
+const products = JSON.parse(readFileSync(join(SRC, "data/products.json"), "utf8"));
+const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "utf8")).categories;
 
 /* Trang chủ */
 {
@@ -933,7 +939,7 @@ function expectedInCategory(catId) {
   check("build: file dẫn xuất (catalog.json + product/*.json + sitemap.xml) đồng bộ", buildOk, buildOk ? "" : buildOut.trim().slice(0, 400));
 
   /* catalog.json: đủ trường giao diện cần để vẽ thẻ. */
-  const catalog = JSON.parse(readFileSync(join(root, "data/catalog.json"), "utf8"));
+  const catalog = JSON.parse(readFileSync(join(DOCS, "data/catalog.json"), "utf8"));
   check("catalog.json: khớp products.json (" + products.length + " SP, cùng thứ tự id)", catalog.length === products.length && catalog.every((c, i) => c.id === products[i].id));
   check(
     "catalog.json: đủ trường (id, name, price, status, category_ids, variant_count, cover)",
@@ -944,7 +950,7 @@ function expectedInCategory(catId) {
     JSON.stringify(catalog).length < JSON.stringify(products).length / 2
   );
 
-  const full = JSON.parse(readFileSync(join(root, "data/product/chan-long-chon.json"), "utf8"));
+  const full = JSON.parse(readFileSync(join(DOCS, "data/product/chan-long-chon.json"), "utf8"));
   const fullSrc = products.find((p) => p.id === "chan-long-chon");
   check(
     "product/<id>.json: bản đầy đủ khớp products.json (variants + media)",
@@ -952,7 +958,7 @@ function expectedInCategory(catId) {
     "file: " + full.variants.length + "v/" + full.media.length + "img vs nguồn: " + fullSrc.variants.length + "v/" + fullSrc.media.length + "img"
   );
 
-  const sm = readFileSync(join(root, "sitemap.xml"), "utf8");
+  const sm = readFileSync(join(DOCS, "sitemap.xml"), "utf8");
   const smUrls = (sm.match(/<loc>/g) || []).length;
   /* build.mjs sinh 11 trang tĩnh (gồm /danh-muc/ = trang Tất cả sản phẩm)
      + 1 URL cho mỗi danh mục + 1 cho mỗi SP. Suy ra từ dữ liệu để sitemap
@@ -965,7 +971,7 @@ function expectedInCategory(catId) {
   /* robots.txt: PHẢI cho crawl /assets/. Toàn bộ nội dung sản phẩm do
      app.js dựng, và Googlebot chỉ render JS từ file được phép crawl —
      chặn /assets/ = trang rỗng trong kết quả tìm kiếm + mất ảnh sản phẩm. */
-  const robots = readFileSync(join(root, "robots.txt"), "utf8");
+  const robots = readFileSync(join(DOCS, "robots.txt"), "utf8");
   const robotsRules = robots
     .split("\n")
     .map((l) => l.replace(/#.*/, "").trim())
@@ -982,7 +988,7 @@ function expectedInCategory(catId) {
   );
   /* GitHub Pages trả 404.html tại chính URL sai, nên đường dẫn tương đối sẽ
      trỏ sai ở URL lồng (/a/b/x → /a/b/assets/...). <base href="/"> neo lại. */
-  const html404 = readFileSync(join(root, "404.html"), "utf8");
+  const html404 = readFileSync(join(DOCS, "404.html"), "utf8");
   check(
     "404.html: có <base href=\"/\"> để URL lồng vẫn tải đúng CSS/JS/ảnh",
     /<base\s+href="\/"\s*>/.test(html404),
@@ -990,19 +996,20 @@ function expectedInCategory(catId) {
   );
   check(
     "404.html: tồn tại, noindex, có nút về trang chủ + danh mục",
-    existsSync(join(root, "404.html")) && html404.includes('content="noindex"') && html404.includes('href="danh-muc.html"')
+    existsSync(join(DOCS, "404.html")) && html404.includes('content="noindex"') && html404.includes('href="danh-muc.html"')
   );
 }
 
 /* SEO tĩnh: OG + Twitter + canonical + JSON-LD trên mọi trang (trừ 404 noindex). */
 {
   const ogImg = "https://dreamlandvn.com/assets/img/og-dreamlandvn.png";
-  check("og-dreamlandvn.png: tồn tại, 1200×630", existsSync(join(root, "assets/img/og-dreamlandvn.png")));
+  check("og-dreamlandvn.png: tồn tại, 1200×630", existsSync(join(SRC, "assets/img/og-dreamlandvn.png")));
   const SELF = "https://dreamlandvn.com";
   const htmlList = files.filter((x) => x.endsWith(".html"));
   for (const f of htmlList) {
     const src = readFileSync(f, "utf8");
-    const rel = f.replace(root + "/", "");
+    /* files[] giờ là đường dẫn trong src/ — bỏ prefix để so tên file. */
+    const rel = relPath(f).replace(/^src\//, "");
     if (rel === "404.html") {
       check("SEO 404: noindex, không cần OG/canonical", src.includes('name="robots" content="noindex"') && !src.includes('property="og:title"'));
       continue;
@@ -1027,7 +1034,7 @@ function expectedInCategory(catId) {
   }
   check("SEO index.html: thêm WebSite + SearchAction", indexHtml.includes('"@type": "WebSite"') && indexHtml.includes("SearchAction") && indexHtml.includes("urlTemplate"));
   /* og-dreamlandvn.png phải là PNG thật (crawler social không đọc SVG). */
-  const ogBytes = readFileSync(join(root, "assets/img/og-dreamlandvn.png"));
+  const ogBytes = readFileSync(join(SRC, "assets/img/og-dreamlandvn.png"));
   check("og-dreamlandvn.png: đúng magic bytes PNG, kích thước hợp lý (<200 KB)", ogBytes[0] === 0x89 && ogBytes[1] === 0x50 && ogBytes.length < 200 * 1024);
 }
 
@@ -1070,7 +1077,7 @@ function expectedInCategory(catId) {
     }
     check("prerender: 645 trang đồng bộ với products.json (prerender --check)", preOk, preOk ? "" : preOut.trim().slice(0, 400));
 
-    const pDir = join(root, "san-pham", "chan-long-chon", "index.html");
+    const pDir = join(DOCS, "san-pham", "chan-long-chon", "index.html");
     check("prerender: tồn tại /san-pham/<id>/index.html", existsSync(pDir));
     const pHtml = existsSync(pDir) ? readFileSync(pDir, "utf8") : "";
     check(
@@ -1087,7 +1094,7 @@ function expectedInCategory(catId) {
         /<meta name="description" content="[^"]*Chăn Lông Chồn[^"]*"/.test(pHtml)
     );
 
-    const cDir = join(root, "danh-muc", "dem", "index.html");
+    const cDir = join(DOCS, "danh-muc", "dem", "index.html");
     const cHtml = existsSync(cDir) ? readFileSync(cDir, "utf8") : "";
     const cCards = (cHtml.match(/<article class="card">/g) || []).length;
     check("prerender: tồn tại /danh-muc/<id>/index.html", existsSync(cDir));
@@ -1099,14 +1106,15 @@ function expectedInCategory(catId) {
       "số card: " + cCards
     );
     /* Danh mục lớn phải bị cắt để trang không phình (326 × 690B = 221 KB). */
-    const bigPath = join(root, "danh-muc", "bo-suu-tap", "index.html");
+    const bigPath = join(DOCS, "danh-muc", "bo-suu-tap", "index.html");
     const bigHtml = existsSync(bigPath) ? readFileSync(bigPath, "utf8") : "";
     const bigCards = (bigHtml.match(/<article class="card">/g) || []).length;
     check("prerender: danh mục lớn (326 SP) bị cắt còn ≤48 thẻ để trang nhẹ", bigCards > 0 && bigCards <= 48, "số card: " + bigCards);
     check("prerender: trang danh mục ghi rõ đã cắt bao nhiêu", /Hiển thị \d+ \/ \d+ sản phẩm/.test(bigHtml));
 
     const countIdx = (dir) => {
-      const d = join(root, dir);
+      /* Trang prerender sinh vào docs/ (Pages phục vụ từ /docs). */
+      const d = join(DOCS, dir);
       if (!existsSync(d)) return 0;
       return readdirSync(d).filter((x) => existsSync(join(d, x, "index.html"))).length;
     };
@@ -1114,8 +1122,8 @@ function expectedInCategory(catId) {
     check("prerender: đủ 128 thư mục danh mục", countIdx("danh-muc") === 128, String(countIdx("danh-muc")));
     /* /danh-muc/ là URL "Xem tất cả sản phẩm" — thiếu index.html thì
        GitHub Pages trả 404 cho đúng trang quan trọng nhất của danh mục. */
-    check("prerender: có /danh-muc/index.html (trang Tất cả sản phẩm)", existsSync(join(root, "danh-muc", "index.html")));
-    const allHtml = existsSync(join(root, "danh-muc", "index.html")) ? readFileSync(join(root, "danh-muc", "index.html"), "utf8") : "";
+    check("prerender: có /danh-muc/index.html (trang Tất cả sản phẩm)", existsSync(join(DOCS, "danh-muc", "index.html")));
+    const allHtml = existsSync(join(DOCS, "danh-muc", "index.html")) ? readFileSync(join(DOCS, "danh-muc", "index.html"), "utf8") : "";
     check(
       "prerender: /danh-muc/ có canonical riêng + thẻ sản phẩm + h1",
       allHtml.includes('rel="canonical" href="https://dreamlandvn.com/danh-muc/"') &&
@@ -1128,7 +1136,7 @@ function expectedInCategory(catId) {
     check(
       "prerender: trang có <base href=\"/\"> (không mất CSS ở URL nhiều cấp)",
       sampleDirs.every((d) => {
-        const f = join(root, d, "index.html");
+        const f = join(DOCS, d, "index.html");
         return existsSync(f) && readFileSync(f, "utf8").includes('<base href="/">');
       })
     );

@@ -1,0 +1,13 @@
+# dreamlandvn.com — cho phép mọi bot, trừ phần không phải nội dung.
+#
+# KHÔNG chặn /assets/: toàn bộ sản phẩm, bảng giá và JSON-LD được app.js
+# dựng sau khi tải trang, và Googlebot chỉ render JS từ file ĐƯỢC PHÉP
+# crawl. Chặn /assets/ = Googlebot thấy trang rỗng + mất toàn bộ ảnh
+# sản phẩm trong Google Images.
+User-agent: *
+Allow: /
+
+# Chỉ chặn file JSON từng sản phẩm (dữ liệu thô, không phải trang).
+Disallow: /data/product/
+
+Sitemap: https://dreamlandvn.com/sitemap.xml
