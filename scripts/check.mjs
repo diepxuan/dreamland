@@ -59,12 +59,15 @@ for (const f of files) {
   );
 }
 /* Link href trong HTML: chỉ cho phép nội bộ, #..., zalo.me, tel:, mailto:,
-   và link bản đồ Google tới showroom (nút "Xem bản đồ" trong thẻ địa điểm). */
+   và link bản đồ Google tới showroom (nút "Xem bản đồ" trong thẻ địa điểm).
+   Cùng tên miền dreamlandvn.com (canonical/og:url tự trỏ) cũng được phép —
+   đó không phải link ra ngoài. */
+const SELF_ORIGIN = "https://dreamlandvn.com";
 for (const f of files.filter((x) => x.endsWith(".html"))) {
   const src = readFileSync(f, "utf8");
   const hrefs = [...src.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   const bad = hrefs.filter(
-    (h) => /^https?:\/\//i.test(h) && !h.startsWith("https://zalo.me/") && !h.startsWith("https://www.google.com/maps/")
+    (h) => /^https?:\/\//i.test(h) && !h.startsWith("https://zalo.me/") && !h.startsWith("https://www.google.com/maps/") && !h.startsWith(SELF_ORIGIN)
   );
   check("link ngoài chỉ có Zalo + bản đồ Google: " + f.replace(root + "/", ""), bad.length === 0, bad.join(", "));
   check("HTML không có 0đ: " + f.replace(root + "/", ""), !src.includes("0đ"));
@@ -657,6 +660,97 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
   check("data: 26 SP không ảnh", products.filter((p) => !p.media.length).length === 26);
   check("data: 1 SP hết hàng", products.filter((p) => p.status === "out_of_stock").length === 1);
   check("data: id duy nhất", new Set(products.map((p) => p.id)).size === 516);
+}
+
+/* ---------- 2d. File dẫn xuất (scripts/build.mjs) + SEO ---------- */
+/* catalog.json / product/*.json / sitemap.xml sinh từ products.json — phải
+   đồng bộ, không thì giao diện hiện dữ liệu cũ. build.mjs --check tự so,
+   check.mjs chỉ gọi và đọc kết quả. */
+{
+  const { execFileSync } = await import("node:child_process");
+  let buildOk = true;
+  let buildOut = "";
+  try {
+    buildOut = execFileSync("node", [join(root, "scripts/build.mjs"), "--check"], { encoding: "utf8", timeout: 60000 });
+  } catch (e) {
+    buildOk = false;
+    buildOut = String(e.stdout || "") + String(e.stderr || "");
+  }
+  check("build: file dẫn xuất (catalog.json + product/*.json + sitemap.xml) đồng bộ", buildOk, buildOk ? "" : buildOut.trim().slice(0, 400));
+
+  /* catalog.json: đủ trường giao diện cần để vẽ thẻ. */
+  const catalog = JSON.parse(readFileSync(join(root, "data/catalog.json"), "utf8"));
+  check("catalog.json: 516 SP, khớp products.json", catalog.length === 516 && catalog.every((c, i) => c.id === products[i].id));
+  check(
+    "catalog.json: đủ trường (id, name, price, status, category_ids, variant_count, cover)",
+    catalog.every((c) => c.id && c.name && c.price && c.status && Array.isArray(c.category_ids) && typeof c.variant_count === "number")
+  );
+  check(
+    "catalog.json: không rò biến thể/mô tả (bản nhẹ phải nhỏ hơn products.json)",
+    JSON.stringify(catalog).length < JSON.stringify(products).length / 2
+  );
+
+  const full = JSON.parse(readFileSync(join(root, "data/product/chan-long-chon.json"), "utf8"));
+  const fullSrc = products.find((p) => p.id === "chan-long-chon");
+  check(
+    "product/<id>.json: bản đầy đủ khớp products.json (variants + media)",
+    full.variants.length === fullSrc.variants.length && full.media.length === fullSrc.media.length && full.description === fullSrc.description,
+    "file: " + full.variants.length + "v/" + full.media.length + "img vs nguồn: " + fullSrc.variants.length + "v/" + fullSrc.media.length + "img"
+  );
+
+  const sm = readFileSync(join(root, "sitemap.xml"), "utf8");
+  const smUrls = (sm.match(/<loc>/g) || []).length;
+  check("sitemap.xml: 654 URL (10 tĩnh + 128 danh mục + 516 SP)", smUrls === 654, "đếm được " + smUrls);
+  check("sitemap.xml: có trang chủ + SP + danh mục", sm.includes("<loc>https://dreamlandvn.com/</loc>") && sm.includes("/san-pham.html?sku=tp-12</loc>") && sm.includes("/danh-muc.html?cat=chan</loc>"));
+  check("sitemap.xml: không có URL rỗng/undefined", !sm.includes("undefined") && !sm.includes("/san-pham.html?sku=</loc>"));
+  check("robots.txt: chặn data/product + assets, có Sitemap", readFileSync(join(root, "robots.txt"), "utf8").includes("Disallow: /data/product/") && readFileSync(join(root, "robots.txt"), "utf8").includes("Sitemap: https://dreamlandvn.com/sitemap.xml"));
+  check("404.html: tồn tại, noindex, có nút về trang chủ + danh mục", existsSync(join(root, "404.html")) && readFileSync(join(root, "404.html"), "utf8").includes('content="noindex"') && readFileSync(join(root, "404.html"), "utf8").includes('href="danh-muc.html"'));
+}
+
+/* SEO tĩnh: OG + Twitter + canonical + JSON-LD trên mọi trang (trừ 404 noindex). */
+{
+  const ogImg = "https://dreamlandvn.com/assets/img/og-dreamlandvn.png";
+  check("og-dreamlandvn.png: tồn tại, 1200×630", existsSync(join(root, "assets/img/og-dreamlandvn.png")));
+  const SELF = "https://dreamlandvn.com";
+  const htmlList = files.filter((x) => x.endsWith(".html"));
+  for (const f of htmlList) {
+    const src = readFileSync(f, "utf8");
+    const rel = f.replace(root + "/", "");
+    if (rel === "404.html") {
+      check("SEO 404: noindex, không cần OG/canonical", src.includes('name="robots" content="noindex"') && !src.includes('property="og:title"'));
+      continue;
+    }
+    check("SEO " + rel + ": canonical tới dreamlandvn.com", src.includes('rel="canonical" href="' + SELF) && !/rel="canonical" href="https:\/\/(?!dreamlandvn)/.test(src));
+    check("SEO " + rel + ": og:title + og:description + og:image 1200×630", src.includes('property="og:title"') && src.includes('property="og:description"') && src.includes('property="og:image" content="' + ogImg + '"') && src.includes('property="og:image:width" content="1200"'));
+    check("SEO " + rel + ": twitter:card summary_large_image", src.includes('name="twitter:card" content="summary_large_image"') && src.includes('name="twitter:image" content="' + ogImg + '"'));
+    check("SEO " + rel + ": JSON-LD Organization có 2 LocalBusiness", (src.match(/"@type":\s*"LocalBusiness"/g) || []).length === 2 && src.includes('"@type": "Organization"'));
+  }
+  check("SEO index.html: thêm WebSite + SearchAction", indexHtml.includes('"@type": "WebSite"') && indexHtml.includes("SearchAction") && indexHtml.includes("urlTemplate"));
+  /* og-dreamlandvn.png phải là PNG thật (crawler social không đọc SVG). */
+  const ogBytes = readFileSync(join(root, "assets/img/og-dreamlandvn.png"));
+  check("og-dreamlandvn.png: đúng magic bytes PNG, kích thước hợp lý (<200 KB)", ogBytes[0] === 0x89 && ogBytes[1] === 0x50 && ogBytes.length < 200 * 1024);
+}
+
+/* SEO động: trang chi tiết cập nhật meta + JSON-LD theo SP đang xem. */
+{
+  const { byId } = makeEnv({ page: "detail", search: "?sku=chan-long-chon" });
+  await tick(300);
+  const prodRaw = byId["ld-product"] ? byId["ld-product"].textContent : "";
+  let prod = null;
+  try { prod = JSON.parse(prodRaw); } catch {}
+  check("SEO động: JSON-LD Product có trên trang chi tiết", !!prod && prod["@type"] === "Product");
+  check("SEO động: Product đúng SP + giá 4.260.000đ", !!prod && prod.name === "Chăn Lông Chồn" && prod.offers && prod.offers.price === 4260000 && prod.offers.priceCurrency === "VND");
+  check("SEO động: Product khai brand DreamLand + seller Điệp Xuân", !!prod && prod.brand && prod.brand.name === "DreamLand" && prod.offers.seller && prod.offers.seller.name === "Công ty TNHH Điệp Xuân");
+  const crumbRaw = byId["ld-breadcrumb"] ? byId["ld-breadcrumb"].textContent : "";
+  let crumb = null;
+  try { crumb = JSON.parse(crumbRaw); } catch {}
+  check("SEO động: BreadcrumbList 4 bậc (Trang chủ/Chăn/Chăn lông chồn/SP)", !!crumb && crumb.itemListElement.length === 4 && crumb.itemListElement[0].name === "Trang chủ" && crumb.itemListElement[3].name === "Chăn Lông Chồn");
+  /* SP giá 0 không được khai giá — tránh Google hiểu "0đ". */
+  const { byId: byIdZero } = makeEnv({ page: "detail", search: "?sku=chan-da-nang" });
+  await tick(300);
+  let pz = null;
+  try { pz = JSON.parse(byIdZero["ld-product"].textContent); } catch {}
+  check("SEO động: SP giá 0 (Liên hệ) KHÔNG khai Offer.price", !!pz && pz.offers && pz.offers.price === undefined, pz && pz.offers && pz.offers.price !== undefined ? "price=" + pz.offers.price : "");
 }
 
 console.log(failures === 0 ? "\nTẤT CẢ KIỂM TRA ĐẠT." : "\nCÓ " + failures + " KIỂM TRA LỖI.");

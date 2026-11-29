@@ -103,6 +103,13 @@ jobs:
       - name: Validate + safety gate
         run: node scripts/sync/validate.mjs data/products.json --manifest data/image-manifest.json --prev /tmp/products-prev.json
 
+      # Sinh lại file dẫn xuất cho giao diện (catalog.json + product/*.json +
+      # sitemap.xml) từ products.json MỚI, để PR luôn chứa dữ liệu đồng bộ.
+      # Không có bước này, khi SP thêm/bớt/đổi giá thì catalog.json và
+      # sitemap.xml sẽ lệch products.json và check.mjs sẽ chặn PR.
+      - name: Build file dẫn xuất (catalog.json + product/*.json + sitemap.xml)
+        run: node scripts/build.mjs
+
       - name: Diff vs trước đó
         run: node scripts/sync/diff.mjs /tmp/products-prev.json data/products.json data/sync-diff.json
 

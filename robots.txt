@@ -1,0 +1,7 @@
+# dreamlandvn.com — cho phép mọi bot, trừ những phần không có nội dung.
+User-agent: *
+Allow: /
+Disallow: /data/product/   # file JSON từng sản phẩm, chỉ phục vụ JS trang chi tiết
+Disallow: /assets/         # CSS/JS/ảnh — không phải trang kết quả tìm kiếm
+
+Sitemap: https://dreamlandvn.com/sitemap.xml
