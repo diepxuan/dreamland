@@ -40,7 +40,7 @@ jobs:
           node-version: "24"
 
       # Chặn trường hợp check.mjs không thấy file nào (CI xanh rỗng).
-      # Ngưỡng 500 thấp hơn con số hiện tại (621) đủ xa để không phải sửa
+      # Ngưỡng 500 thấp hơn con số hiện tại (632) đủ xa để không phải sửa
       # mỗi lần thêm/bớt vài check, nhưng vẫn bắt được việc rơi về 0.
       - name: Kiểm tra tĩnh có thật sự chạy (không được rỗng)
         run: |
@@ -63,8 +63,9 @@ jobs:
             echo "Chạy \`node scripts/check.mjs\` — xem log bước trên để biết chi tiết từng mục."
             echo ""
             echo "- Kiểm tra tĩnh: không lộ dreamland.vn, link ngoài chỉ Zalo/bản đồ/tên miền mình, footer 8 link chính sách, asset trỏ đúng 1 lần không kèm \`?v=\`, logo/favicon SVG."
+            echo "- robots.txt KHÔNG chặn /assets/ (Googlebot cần app.js để render sản phẩm), 404.html neo đường dẫn bằng \`<base href=\"/\">\`."
             echo "- Render thử bằng DOM shim: trang chủ, danh mục, chi tiết, biến thể, thư viện ảnh, fallback ảnh, tìm kiếm."
-            echo "- Dữ liệu: 516 SP / 4.785 biến thể / 1.246 ảnh / 128 danh mục / 71 SP giá 0."
+            echo "- Dữ liệu: kiểm bất biến (id/slug duy nhất, category_ids tồn tại, trường bắt buộc) — KHÔNG khoá số tuyệt đối, để PR sync thêm/gỡ sản phẩm không bị đỏ oan."
             echo "- File dẫn xuất: catalog.json + product/*.json + sitemap.xml đồng bộ products.json (build --check)."
-            echo "- SEO: OG/Twitter/canonical đủ 11 trang, JSON-LD Organization/WebSite tĩnh + Product/Breadcrumb động, 404 noindex, robots.txt + sitemap.xml."
+            echo "- SEO: OG/Twitter tĩnh 10 trang, canonical ĐỘNG theo SP/danh mục đang xem (setDetailMeta/setCategoryMeta), JSON-LD Organization/WebSite tĩnh + Product/Breadcrumb động, 404 noindex, robots.txt + sitemap.xml."
           } >> "$GITHUB_STEP_SUMMARY"

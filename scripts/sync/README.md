@@ -72,7 +72,7 @@ dọn file trung gian (`products.full.jsonl`, `discovery.json`,
 ### Kiểm tra giao diện (workflow riêng)
 
 `.github/workflows/check.yml` chạy `node scripts/check.mjs` trên **mọi PR
-và mọi push lên `main`** (519 kiểm tra: tĩnh + render thử bằng DOM shim).
+và mọi push lên `main`** (632 kiểm tra: tĩnh + render thử bằng DOM shim).
 Đây là cổng chặn hồi quy giao diện — độc lập với sync, không cần
 `ffmpeg`, không gọi mạng. Workflow này chặn cả trường hợp bộ check bị
 rỗng (bug filter tìm file từng làm CI "xanh giả").

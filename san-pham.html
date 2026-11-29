@@ -7,7 +7,10 @@
 <meta name="description" content="Xem chi tiết sản phẩm DreamLand: bảng giá theo kích thước và loại bộ, nhắn Zalo đặt hàng tại showroom Đồng Hới.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <!-- SEO: chia sẻ mạng xã hội + địa chỉ chuẩn + dữ liệu có cấu trúc -->
-  <link rel="canonical" href="https://dreamlandvn.com/san-pham.html">
+  <!-- KHÔNG đặt canonical tĩnh ở đây: file này là khuôn dùng chung cho 516
+       URL san-pham.html?sku=... — canonical tĩnh sẽ khai cả 516 là bản
+       trùng của 1 trang và làm sitemap vô nghĩa. app.js tự ghi canonical
+       theo đúng sản phẩm đang xem (setDetailMeta). -->
 
   <!-- Chia sẻ mạng xã hội (Zalo/Facebook đọc og:*, Twitter đọc twitter:*) -->
   <meta property="og:type" content="website">

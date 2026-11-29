@@ -771,6 +771,10 @@
   /* ---------- trang chủ ---------- */
   function initHome(data) {
     var site = data.site;
+    /* Nút "Xem tất cả ... sản phẩm": số lượng lấy từ catalog thay vì ghi cứng
+       trong HTML (sync thêm/gỡ SP là số này lệch ngay trên trang chủ). */
+    var more = document.getElementById("more-products");
+    if (more) more.textContent = "Xem tất cả " + data.products.length + " sản phẩm →";
     var grid = document.getElementById("featured-grid");
     if (grid) {
       /* Chọn 8 mẫu đầu tiên theo tên A–Z, trung lập và ổn định. */
@@ -835,6 +839,7 @@
     if (titleEl) titleEl.textContent = pageTitle;
     if (leadEl) leadEl.textContent = pageLead;
     document.title = pageTitle + " | DreamLand Điệp Xuân";
+    setCategoryMeta(cat, pageTitle, pageLead);
 
     var grid = document.getElementById("product-grid");
     var countEl = document.getElementById("result-count");
@@ -940,6 +945,13 @@
     }
     el.setAttribute("href", href);
   }
+  /* Bỏ hẳn thẻ meta — dùng khi giá trị TĨNH trong HTML không còn đúng với
+     trang đang xem (thà thiếu còn hơn khai sai, xem og:image:width bên dưới). */
+  function removeMeta(attr, key) {
+    var sel = "meta[" + attr + '="' + key + '"]';
+    var el = document.head && document.head.querySelector ? document.head.querySelector(sel) : null;
+    if (el && el.parentNode) el.parentNode.removeChild(el);
+  }
   function upsertJsonLd(id, obj) {
     var el = document.getElementById(id);
     if (!el) {
@@ -953,6 +965,35 @@
   var SITE_ORIGIN = "https://dreamlandvn.com";
   function absProductUrl(p) {
     return SITE_ORIGIN + "/" + productUrl(p).replace(/^\.\//, "");
+  }
+  function absPageUrl(rel) {
+    return SITE_ORIGIN + "/" + String(rel || "index.html").replace(/^\.\//, "");
+  }
+  /* canonical + og/twitter cho trang danh mục (1 file khuôn dùng chung cho
+     128 URL ?cat=...). Không có hàm này thì cả 128 danh mục đều khai
+     canonical về /danh-muc.html trần và Google gộp hết thành 1 trang —
+     đúng lỗi làm 654 URL trong sitemap thành vô nghĩa.
+     Trang tìm kiếm (?q=...) thì canonical về /danh-muc.html: kết quả tìm
+     kiếm là nội dung động, không phải trang riêng cần index. */
+  function setCategoryMeta(cat, pageTitle, pageLead) {
+    var canonical = cat ? categoryUrl(cat.id) : "danh-muc.html";
+    var url = absPageUrl(canonical);
+    var ogImg = SITE_ORIGIN + "/assets/img/og-dreamlandvn.png";
+    var title = pageTitle + " | DreamLand Điệp Xuân";
+    var desc = String(pageLead || "").slice(0, 300);
+
+    /* meta name="description" là thẻ Google ĐỌC để làm snippet (khác
+       og:description chỉ dùng cho mạng xã hội) — phải cập nhật cùng. */
+    upsertMeta("name", "description", desc);
+    upsertMeta("property", "og:title", title);
+    upsertMeta("property", "og:description", desc);
+    upsertMeta("property", "og:url", url);
+    upsertMeta("property", "og:type", "website");
+    upsertMeta("property", "og:image", ogImg);
+    upsertMeta("name", "twitter:title", title);
+    upsertMeta("name", "twitter:description", desc);
+    upsertMeta("name", "twitter:image", ogImg);
+    upsertLink("canonical", url);
   }
   function productDescriptionText(p, categories) {
     var d = cleanDescription(String(p.description || ""));
@@ -971,26 +1012,48 @@
     var title = p.name + " (" + (p.sku || p.id) + ") | DreamLand Điệp Xuân";
     var desc = productDescriptionText(p, data.categories);
     var cover = coverMedia(p);
-    var img = cover && cover.src ? SITE_ORIGIN + "/" + String(cover.src).replace(/^\.\//, "") : SITE_ORIGIN + "/assets/img/og-dreamlandvn.png";
+    var coverUrl = cover && cover.src ? SITE_ORIGIN + "/" + String(cover.src).replace(/^\.\//, "") : "";
+    /* Ảnh chia sẻ mạng xã hội (Zalo/Facebook) phải là định dạng phổ thông và
+       ĐÚNG kích thước đã khai. Ảnh bìa sản phẩm là WebP 1200×1200/1798 —
+       Zalo/Facebook đọc WebP rất kém, và khai width=1200/height=630 cho một
+       ảnh 1200×1798 là sai sự thật. Nên: ảnh bìa dùng cho og:image chỉ khi
+       là JPG/PNG (khi đó bỏ width/height tĩnh vì không biết chắc kích thước);
+       còn WebP thì dùng ảnh chia sẻ chung 1200×630 đã tạo sẵn.
+       JSON-LD `image` thì vẫn dùng ảnh bìa thật — Google đọc WebP tốt. */
+    var coverIsShareable = /\.(jpe?g|png)$/i.test(coverUrl);
+    var ogImage = coverIsShareable ? coverUrl : SITE_ORIGIN + "/assets/img/og-dreamlandvn.png";
+    var ldImage = coverUrl || SITE_ORIGIN + "/assets/img/og-dreamlandvn.png";
 
+    /* meta name="description" là thẻ Google ĐỌC để làm snippet (khác
+       og:description chỉ dùng cho mạng xã hội) — phải cập nhật cùng. */
+    upsertMeta("name", "description", desc);
     upsertMeta("property", "og:title", title);
     upsertMeta("property", "og:description", desc);
     upsertMeta("property", "og:url", url);
     upsertMeta("property", "og:type", "product");
-    upsertMeta("property", "og:image", img);
+    upsertMeta("property", "og:image", ogImage);
+    if (coverIsShareable) {
+      removeMeta("property", "og:image:width");
+      removeMeta("property", "og:image:height");
+    }
     upsertMeta("name", "twitter:title", title);
     upsertMeta("name", "twitter:description", desc);
-    upsertMeta("name", "twitter:image", img);
+    upsertMeta("name", "twitter:image", ogImage);
     upsertLink("canonical", url);
 
-    /* JSON-LD Product: giá từ biến thể mặc định; so sánh giá gốc > giá sale
-       thì khai price (giá bán) — giữ đơn giản đúng 1
-       Offer đại diện. */
+    /* JSON-LD Product. `price` phải khớp ĐÚNG giá đang hiển thị trên trang
+       (displayPriceAmount = giá gốc khi có giảm giá), nếu lệch Google sẽ
+       gắn cờ "giá không khớp". Giá 0 ("Liên hệ") thì KHÔNG khai price —
+       tránh Google hiểu là 0đ. */
     var dv = defaultVariant(p);
-    var saleAmt = dv && dv.price ? dv.price.amount : (p.price ? p.price.amount : 0);
-    var origAmt = dv && dv.compare_at_price ? dv.compare_at_price.amount : null;
-    var offerPrice = origAmt != null && origAmt > saleAmt && saleAmt > 0 ? saleAmt : (saleAmt > 0 ? saleAmt : null);
-    var inStock = !isOOS(p) && !(p.variants || []).every(function (v) { return v.status === "out_of_stock"; });
+    var offerPrice = displayPriceAmount(dv, displayPriceOfProduct(p));
+    if (!(offerPrice > 0)) offerPrice = null;
+    /* `variants` rỗng là bình thường với bản nhẹ catalog.json (dùng khi file
+       data/product/<id>.json lỗi mạng): khi đó KHÔNG có biến thể nào để nói
+       hết hàng, phải dựa vào p.status. Trước đây [].every(...) === true làm
+       mọi SP thành OutOfStock ở đúng nhánh fallback này. */
+    var vs = p.variants || [];
+    var inStock = !isOOS(p) && (vs.length === 0 || vs.some(function (v) { return v.status !== "out_of_stock"; }));
     var product = {
       "@context": "https://schema.org",
       "@type": "Product",
@@ -998,7 +1061,7 @@
       "sku": p.sku || p.id,
       "url": url,
       "description": desc,
-      "image": img,
+      "image": ldImage,
       "brand": { "@type": "Brand", "name": "DreamLand" },
       "offers": {
         "@type": "Offer",

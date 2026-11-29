@@ -5,9 +5,9 @@
 //
 // Sinh ra:
 //   data/catalog.json          — bản NHẸ cho trang chủ + danh mục (không mô tả,
-//                                không biến thể, không gallery) ~21 KB gzip
+//                                không biến thể, không gallery) ~20 KB gzip
 //   data/product/<id>.json     — 1 file/SP, trang chi tiết chỉ tải đúng SP đó
-//   sitemap.xml                — 11 trang tĩnh + 128 danh mục + 516 sản phẩm
+//   sitemap.xml                — 10 trang tĩnh + 1 URL/danh mục + 1 URL/sản phẩm
 //
 // Vì sao tách: trước đây mọi trang đều tải trọn data/products.json
 // (3,1 MB raw / ~80 KB gzip, biến thể chiếm 61% payload) dù trang chủ chỉ

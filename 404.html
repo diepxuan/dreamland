@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- GitHub Pages trả chính 404.html này tại ĐÚNG url sai (ví dụ /a/b/xyz), nên
+     mọi đường dẫn tương đối ("assets/css/style.css", "index.html") sẽ bị
+     trình duyệt hiểu thành /a/b/assets/... và 404 tiếp. Thẻ base ngay dưới
+     neo toàn bộ đường dẫn tương đối về gốc site nên trang vẫn có CSS, logo,
+     menu và các nút điều hướng ở mọi độ sâu. -->
+<base href="/">
 <title>Không tìm thấy trang (404) | DreamLand Điệp Xuân</title>
 <meta name="description" content="Trang bạn tìm không tồn tại hoặc đã đổi địa chỉ. Xem sản phẩm DreamLand chính hãng tại Điệp Xuân — Quảng Bình, Quảng Trị.">
 <meta name="robots" content="noindex">

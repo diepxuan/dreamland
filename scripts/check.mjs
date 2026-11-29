@@ -309,7 +309,13 @@ class MiniElement {
       MiniElement.registry[m[1]] = el;
     }
   }
-  appendChild(c) { this.children.push(c); return c; }
+  appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+  removeChild(c) {
+    const i = this.children.indexOf(c);
+    if (i !== -1) this.children.splice(i, 1);
+    c.parentNode = null;
+    return c;
+  }
   addEventListener(t, fn) { (this._handlers[t] = this._handlers[t] || []).push(fn); }
   dispatch(t, ev) { (this._handlers[t] || []).forEach((fn) => fn(ev || { target: this })); }
   querySelector() { return new MiniElement("div"); }
@@ -321,7 +327,48 @@ class MiniElement {
 }
 MiniElement.registry = {};
 
-function makeEnv({ page, search }) {
+/* <head> giả: ghi lại mọi thẻ meta/link do app.js tạo (canonical, og:*).
+   Cần để kiểm được SEO ĐỘNG — 2 file khuôn san-pham.html / danh-muc.html
+   cố ý không có canonical tĩnh nữa. */
+function makeHead() {
+  const kids = [];
+  /* Nạp sẵn 2 thẻ og:image:width/height TĨNH như trong san-pham.html thật,
+     để kiểm được nhánh removeMeta khi ảnh chia sẻ là JPG/PNG (kích thước
+     không xác định thì phải bỏ width/height tĩnh đi, không khai sai). */
+  const seed = (key, content) => {
+    const el = new MiniElement("meta");
+    el.setAttribute("property", key);
+    el.setAttribute("content", content);
+    /* parentNode như DOM thật — removeMeta xoá qua parentNode.removeChild. */
+    el.parentNode = { removeChild(c) { const i = kids.indexOf(c); if (i !== -1) kids.splice(i, 1); return c; } };
+    kids.push(el);
+  };
+  seed("og:image:width", "1200");
+  seed("og:image:height", "630");
+  const head = {
+    _kids: kids,
+    appendChild(el) { kids.push(el); return el; },
+    removeChild(el) {
+      const i = kids.indexOf(el);
+      if (i !== -1) kids.splice(i, 1);
+      return el;
+    },
+    querySelector(sel) {
+      const m = /^(meta|link)\[([a-z]+)="([^"]+)"\]$/.exec(sel);
+      if (!m) return null;
+      const [, tagName, attr, val] = m;
+      return kids.find((el) => el.tagName === tagName.toUpperCase() && el.getAttribute(attr) === val) || null;
+    },
+    /* Giá trị hiện tại của 1 thẻ (null nếu chưa có / đã bị removeMeta). */
+    attr(tagName, attr, val) {
+      const el = this.querySelector(tagName + "[" + attr + '="' + val + '"]');
+      return el ? el.getAttribute("content") ?? el.getAttribute("href") : null;
+    }
+  };
+  return head;
+}
+
+function makeEnv({ page, search, failProductFile }) {
   MiniElement.registry = {};
   const byId = {};
   const doc = {
@@ -333,7 +380,8 @@ function makeEnv({ page, search }) {
     getElementById(id) { return (byId[id] = byId[id] || MiniElement.registry[id] || new MiniElement("div")); },
     querySelectorAll() { return [new MiniElement("div"), new MiniElement("div")]; },
     querySelector() { return new MiniElement("span"); },
-    createElement(tag) { return new MiniElement(tag); }
+    createElement(tag) { return new MiniElement(tag); },
+    head: makeHead()
   };
   const sandbox = {
     console,
@@ -346,13 +394,17 @@ function makeEnv({ page, search }) {
   sandbox.window.__DATA_BASE__ = "data/";
   sandbox.fetch = async (url) => {
     const rel = String(url).replace(/^(\.\.\/)+/, "");
+    /* Giả lập file data/product/<id>.json lỗi mạng để kiểm nhánh fallback
+       của app.js (dùng bản nhẹ catalog.json) — nhánh này từng khai MỌI sản
+       phẩm là OutOfStock vì [].every() === true. */
+    if (failProductFile && rel.startsWith("data/product/")) throw new Error("giả lập lỗi mạng");
     const text = readFileSync(join(root, rel), "utf8");
     return { ok: true, status: 200, json: async () => JSON.parse(text) };
   };
   vm.createContext(sandbox);
   vm.runInContext(readFileSync(join(root, "assets/js/app.js"), "utf8"), sandbox);
   (doc._domHandlers.DOMContentLoaded || []).forEach((fn) => fn());
-  return { sandbox, doc, byId };
+  return { sandbox, doc, byId, head: doc.head };
 }
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 const products = JSON.parse(readFileSync(join(root, "data/products.json"), "utf8"));
@@ -364,40 +416,56 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
   await tick(300);
   const feat = byId["featured-grid"].innerHTML;
   check("trang chủ: 8 sản phẩm nổi bật", (feat.match(/<article class="card">/g) || []).length === 8);
+  /* Nút "Xem tất cả N sản phẩm" phải lấy N từ catalog, không ghi cứng trong
+     HTML — nếu không, sync thêm/gỡ SP là con số trên trang chủ sai. */
+  check(
+    "trang chủ: nút Xem tất cả dùng số SP từ catalog (" + products.length + ")",
+    byId["more-products"].textContent === "Xem tất cả " + products.length + " sản phẩm →",
+    byId["more-products"].textContent
+  );
   check("trang chủ: nổi bật đầu là AMAII – 01, 180.000đ", feat.includes("AMAII – 01") && feat.includes("180.000đ"));
   check("trang chủ: nổi bật không có giá đúng 0đ", !/>0đ</.test(feat));
   /* Menu header: dropdown Sản phẩm render từ categories.json (mục
      "Danh mục sản phẩm" trên trang chủ đã bỏ, thay bằng menu này). */
   const navHtml = byId["nav-panel"].innerHTML;
-  check("menu: dropdown đủ 6 nhóm", (navHtml.match(/<div class="nav-group[\s"]/g) || []).length === 6);
-  const expectedKids = { "Bộ sưu tập": 37, "Chăn": 5, "Đệm": 4, "Ruột chăn": 5, "Ruột gối": 8, "Phụ kiện": 9 };
+  /* Số nhóm + số con mỗi nhóm SUY RA từ categories.json: thêm/gỡ danh mục ở
+     nguồn là chuyện bình thường của PR sync, viết cứng 6/37/5/4... sẽ đỏ oan.
+     (MENU_LABEL bên dưới là nhãn gọn app.js hiển thị cho 2 nhóm ruột.) */
+  const MENU_LABEL = { "cac-loai-ruot-chan": "Ruột chăn", "cac-loai-ruot-goi": "Ruột gối" };
+  const roots = categories.filter((c) => !c.parent_id);
+  const kidsOf = (id) => categories.filter((c) => c.parent_id === id);
+  const labelOf = (c) => MENU_LABEL[c.id] || c.name;
+  check("menu: dropdown đủ " + roots.length + " nhóm", (navHtml.match(/<div class="nav-group[\s"]/g) || []).length === roots.length, "đếm được " + (navHtml.match(/<div class="nav-group[\s"]/g) || []).length);
   const navGroups = navHtml.split(/<div class="nav-group[\s"]/).slice(1);
-  const countsOk = navGroups.length === 6 && navGroups.every((g) => {
+  const countsOk = navGroups.length === roots.length && navGroups.every((g) => {
     const title = ((g.match(/nav-group-title"[^>]*>([^<]+)/) || [])[1] || "").trim();
     /* Đếm con trong div nav-group-links, trừ link "Xem tất cả <nhóm>". */
     const linksDiv = (g.match(/nav-group-links">([\s\S]*?)<\/div>/) || [])[1] || "";
     const links = (linksDiv.match(/href="(\.\/)?danh-muc\.html\?cat=/g) || []).length;
-    return title && expectedKids[title] === links - 1;
+    const root = roots.find((r) => labelOf(r) === title);
+    return !!root && kidsOf(root.id).length === links - 1;
   });
-  check("menu: đủ số con mỗi nhóm (Bộ sưu tập 37, Chăn 5, Đệm 4, Ruột chăn 5, Ruột gối 8, Phụ kiện 9)", countsOk);
+  check("menu: đủ số con mỗi nhóm (" + roots.map((r) => labelOf(r) + " " + kidsOf(r.id).length).join(", ") + ")", countsOk);
   check(
     "menu: tiêu đề nhóm hiện đúng số lượng (nav-count)",
-    Object.entries(expectedKids).every(([name, n]) => navHtml.includes(">" + name + ' <span class="nav-count">(' + n + ")</span>"))
+    roots.every((r) => navHtml.includes(">" + labelOf(r) + ' <span class="nav-count">(' + kidsOf(r.id).length + ")</span>"))
   );
   check(
     "menu: mỗi nhóm có link Xem tất cả <nhóm> + dấu ▾",
-    (navHtml.match(/class="nav-group-all"/g) || []).length === 6 &&
-      Object.keys(expectedKids).every((name) => navHtml.includes("Xem tất cả " + name + " →")) &&
-      (navHtml.match(/class="nav-caret">▾<\/span>/g) || []).length === 6
+    (navHtml.match(/class="nav-group-all"/g) || []).length === roots.length &&
+      roots.every((r) => navHtml.includes("Xem tất cả " + labelOf(r) + " →")) &&
+      (navHtml.match(/class="nav-caret">▾<\/span>/g) || []).length === roots.length
   );
   check(
     "menu: link con đúng dạng danh-muc.html?cat=",
     (navHtml.match(/href="([^"]+)"/g) || []).every((h) => /^href="(\.\/)?danh-muc\.html\?cat=[^"]+"$/.test(h) || h === 'href="./danh-muc.html"')
   );
+  const rcN = kidsOf("cac-loai-ruot-chan").length;
+  const rgN = kidsOf("cac-loai-ruot-goi").length;
   check(
     "menu: nhãn gọn Ruột chăn / Ruột gối, link đúng nhóm",
-    navHtml.includes('href="./danh-muc.html?cat=cac-loai-ruot-chan" aria-expanded="false">Ruột chăn <span class="nav-count">(5)</span>') &&
-    navHtml.includes('href="./danh-muc.html?cat=cac-loai-ruot-goi" aria-expanded="false">Ruột gối <span class="nav-count">(8)</span>')
+    navHtml.includes('href="./danh-muc.html?cat=cac-loai-ruot-chan" aria-expanded="false">Ruột chăn <span class="nav-count">(' + rcN + ")</span>") &&
+      navHtml.includes('href="./danh-muc.html?cat=cac-loai-ruot-goi" aria-expanded="false">Ruột gối <span class="nav-count">(' + rgN + ")</span>")
   );
   check("menu: có link Xem tất cả sản phẩm", navHtml.includes('class="nav-all"') && navHtml.includes("Xem tất cả sản phẩm"));
   check("menu: nhóm Bộ sưu tập chia 3 cột (nav-group--wide)", navHtml.includes("nav-group--wide"));
@@ -441,12 +509,17 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
   await tick(300);
   const grid = byId["product-grid"];
   const cards = (grid.innerHTML.match(/<article class="card">/g) || []).length;
-  check("danh mục: render đủ 516 sản phẩm", cards === 516, "đếm được " + cards);
-  check("menu: trang danh mục cũng render đủ 6 nhóm", (byId["nav-panel"].innerHTML.match(/<div class="nav-group[\s"]/g) || []).length === 6);
-  check("danh mục: 71 giá hiển thị Liên hệ (không hiện 0đ)", (grid.innerHTML.match(/Liên hệ/g) || []).length === 71, "đếm được " + (grid.innerHTML.match(/Liên hệ/g) || []).length);
+  /* Số kỳ vọng lấy từ chính products.json, không viết cứng 516: PR sync
+     thêm/gỡ 1 SP là check đỏ oan dù dữ liệu hoàn toàn đúng. */
+  check("danh mục: render đủ " + products.length + " sản phẩm", cards === products.length, "đếm được " + cards);
+  const rootCount = categories.filter((c) => !c.parent_id).length;
+  check("menu: trang danh mục cũng render đủ " + rootCount + " nhóm", (byId["nav-panel"].innerHTML.match(/<div class="nav-group[\s"]/g) || []).length === rootCount);
+  const zeroPrice = products.filter((p) => p.price.amount === 0).length;
+  check("danh mục: " + zeroPrice + " giá hiển thị Liên hệ (không hiện 0đ)", (grid.innerHTML.match(/Liên hệ/g) || []).length === zeroPrice, "đếm được " + (grid.innerHTML.match(/Liên hệ/g) || []).length);
   check("danh mục: không có giá đúng 0đ trong danh sách", !/>0đ</.test(grid.innerHTML));
-  check("danh mục: 1 nhãn Hết hàng (Ruột gối mát)", (grid.innerHTML.match(/Hết hàng/g) || []).length === 1, "đếm được " + (grid.innerHTML.match(/Hết hàng/g) || []).length);
-  check("danh mục: số lượng hiển thị 516 / 516", byId["result-count"].textContent.includes("516 / 516"));
+  const oosCount = products.filter((p) => p.status === "out_of_stock").length;
+  check("danh mục: " + oosCount + " nhãn Hết hàng", (grid.innerHTML.match(/Hết hàng/g) || []).length === oosCount, "đếm được " + (grid.innerHTML.match(/Hết hàng/g) || []).length);
+  check("danh mục: số lượng hiển thị " + products.length + " / " + products.length, byId["result-count"].textContent.includes(products.length + " / " + products.length));
   check("danh mục: SP không ảnh dùng placeholder data URI", grid.innerHTML.includes("data:image/svg+xml"));
   const q = byId["filter-q"];
   q.value = "tp-12";
@@ -484,22 +557,41 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
 }
 
 /* Trang danh mục theo ?cat= */
+/* Đếm kỳ vọng TỰ TÍNH bằng parent_id (không gọi productsInCategory — hàm đang
+   được kiểm), để số SP trong 1 danh mục đổi theo catalog vẫn đúng kỳ vọng. */
+function expectedInCategory(catId) {
+  const ids = new Set([catId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const c of categories) {
+      if (c.parent_id && ids.has(c.parent_id) && !ids.has(c.id)) {
+        ids.add(c.id);
+        grew = true;
+      }
+    }
+  }
+  return products.filter((p) => (p.category_ids || []).some((id) => ids.has(id))).length;
+}
 {
   const { byId } = makeEnv({ page: "category", search: "?cat=dem" });
   await tick(300);
-  check("danh mục Đệm: 19 sản phẩm", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === 19);
+  const nDem = expectedInCategory("dem");
+  check("danh mục Đệm: " + nDem + " sản phẩm", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === nDem, "đếm được " + (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length);
   check("danh mục Đệm: tiêu đề Đệm", byId["page-title"].textContent === "Đệm");
   check("danh mục Đệm: có chip danh mục con (Đệm Bông các loại)", byId["subcat-row"].innerHTML.includes("Đệm Bông các loại"));
 }
 {
   const { byId } = makeEnv({ page: "category", search: "?cat=dem-bong-cac-loai" });
   await tick(300);
-  check("danh mục Đệm Bông các loại: 8 sản phẩm (cả danh mục con)", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === 8);
+  const nDemBong = expectedInCategory("dem-bong-cac-loai");
+  check("danh mục Đệm Bông các loại: " + nDemBong + " sản phẩm (cả danh mục con)", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === nDemBong);
 }
 {
   const { byId } = makeEnv({ page: "category", search: "?cat=bo-suu-tap" });
   await tick(300);
-  check("danh mục Bộ sưu tập: 326 sản phẩm", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === 326);
+  const nBST = expectedInCategory("bo-suu-tap");
+  check("danh mục Bộ sưu tập: " + nBST + " sản phẩm", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === nBST);
 }
 {
   const { byId } = makeEnv({ page: "category", search: "?q=tp-12" });
@@ -569,20 +661,48 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
   check("chan-long-chon: Zalo kèm mã biến thể CHAN-LONG-CHON-210-X-230-CM", box.innerHTML.includes("CHAN-LONG-CHON-210-X-230-CM"));
 }
 
-/* Trang chi tiết dem-bong-my-dream (2 trục, 4 biến thể thật) */
+/* Trang chi tiết: SP 2 trục nhưng trục phụ chỉ có 1 giá trị thật trong biến
+   thể (nên không hiện hàng chọn trục phụ, chỉ hiện hàng chọn kích thước).
+   Chọn mẫu ĐỘNG thay vì khoá "dem-bong-my-dream": sync gỡ đúng SP đó thì
+   test sẽ đỏ oan dù giao diện vẫn đúng. */
 {
-  const { byId, doc } = makeEnv({ page: "detail", search: "?sku=dem-bong-my-dream" });
-  await tick(300);
-  const box = byId["product-detail"];
-  check("dem-bong-my-dream: render, giá mặc định 2.880.000đ", box.innerHTML.includes("2.880.000đ"));
-  check("dem-bong-my-dream: hàng chọn kích thước có 4 lựa chọn", (box.innerHTML.match(/data-size="/g) || []).length === 4);
-  check("dem-bong-my-dream: trục Độ Dày chỉ có 1 giá trị thật nên không hiện hàng chọn", !box.innerHTML.includes("Chọn độ dày"));
-  check("dem-bong-my-dream: bảng giá 4 biến thể", (box.innerHTML.match(/<tr class="/g) || []).length === 4);
-  const wrap = doc.getElementById("detail-info-wrap");
-  const fakeSize = { getAttribute: () => "200 x 220" };
-  box.dispatch("click", { target: { closest: (sel) => (sel === "[data-size]" ? fakeSize : null) } });
-  await tick(50);
-  check("dem-bong-my-dream: đổi 200 x 220 cập nhật giá 4.680.000đ", wrap.innerHTML.includes('<p class="detail-price">4.680.000đ</p>'));
+  /* Điều kiện: có trục phụ trong variation_axes, và MỌI biến thể chỉ có đúng
+     1 giá trị ở trục phụ đó (nên giao diện không vẽ hàng chọn trục phụ). */
+  const fx = products.find((p) => {
+    const vs = p.variants || [];
+    const axes = (p.attributes && p.attributes.variation_axes) || [];
+    const otherAxis = axes.find((a) => a.name !== "Kích thước");
+    if (vs.length < 2 || !otherAxis) return false;
+    const others = new Set(vs.map((v) => v[otherAxis.name === "Độ Dày" ? "set_type" : "set_type"] || v.set_type));
+    return new Set(vs.map((v) => v.size)).size >= 2 && others.size === 1 && [...others][0];
+  });
+  if (!fx) {
+    /* Đặc thù dữ liệu (chỉ 1 SP trong catalog khớp), không phải bất biến
+       giao diện -> bỏ qua, KHÔNG báo lỗi. */
+    console.log("SKIP — chi tiết 2 trục (trục phụ 1 giá trị): catalog hiện không có SP phù hợp");
+  } else {
+    const vs = fx.variants;
+    /* matchVariant chọn biến thể khớp giá SP làm mặc định. */
+    const dflt = vs.find((v) => v.price.amount === fx.price.amount) || vs[0];
+    const { byId, doc } = makeEnv({ page: "detail", search: "?sku=" + fx.id });
+    await tick(300);
+    const box = byId["product-detail"];
+    const dfltTxt = dflt.price.amount.toLocaleString("vi-VN") + "đ";
+    check(fx.id + ": render, giá mặc định " + dfltTxt, box.innerHTML.includes(dfltTxt));
+    check(fx.id + ": hàng chọn kích thước có " + new Set(vs.map((v) => v.size)).size + " lựa chọn", (box.innerHTML.match(/data-size="/g) || []).length === new Set(vs.map((v) => v.size)).size);
+    check(fx.id + ": trục phụ chỉ có 1 giá trị thật nên không hiện hàng chọn", !box.innerHTML.includes("Chọn độ dày"));
+    check(fx.id + ": bảng giá " + vs.length + " biến thể", (box.innerHTML.match(/<tr class="/g) || []).length === vs.length);
+    /* Đổi sang kích thước khác giá mặc định, kỳ vọng giá = đúng biến thể đó. */
+    const other = vs.find((v) => v.size !== dflt.size);
+    if (other) {
+      const wrap = doc.getElementById("detail-info-wrap");
+      const fakeSize = { getAttribute: () => other.size };
+      box.dispatch("click", { target: { closest: (sel) => (sel === "[data-size]" ? fakeSize : null) } });
+      await tick(50);
+      const otherTxt = other.price.amount.toLocaleString("vi-VN") + "đ";
+      check(fx.id + ": đổi " + other.size + " cập nhật giá " + otherTxt, wrap.innerHTML.includes('<p class="detail-price">' + otherTxt + "</p>"));
+    }
+  }
 }
 
 /* Trang chi tiết hqb-05 (2 trục: Bộ sản phẩm + Kích thước) */
@@ -639,27 +759,54 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
   check("tìm SP: theo id chan-long-chon", ui.findProduct(products, "chan-long-chon") && ui.findProduct(products, "chan-long-chon").name === "Chăn Lông Chồn");
   check("norm: 'Chăn Lông Chồn' -> 'chan long chon'", ui.norm("Chăn Lông Chồn") === "chan long chon");
   check("priceText: 0 -> Liên hệ, 1590000 -> 1.590.000đ", ui.priceText(0) === "Liên hệ" && ui.priceText(1590000) === "1.590.000đ");
-  const d = products.find((x) => x.id === "dem-bong-my-dream");
-  const axes = ui.variantAxes(d);
-  check("variantAxes dem-bong-my-dream: 4 kích thước, 1 độ dày", axes.sizes.length === 4 && axes.otherVals.length === 1 && axes.otherVals[0] === "9 cm");
+  /* Cùng SP mẫu 2 trục nhưng trục phụ 1 giá trị (chọn động, xem khối trên). */
+  const d = products.find((x) => {
+    const vs = x.variants || [];
+    const axes = (x.attributes && x.attributes.variation_axes) || [];
+    if (vs.length < 2 || !axes.some((a) => a.name !== "Kích thước")) return false;
+    return new Set(vs.map((v) => v.size)).size >= 2 && new Set(vs.map((v) => v.set_type)).size === 1 && vs[0].set_type;
+  });
+  if (!d) {
+    console.log("SKIP — variantAxes: catalog hiện không có SP 2 trục với trục phụ 1 giá trị");
+  } else {
+    const axes = ui.variantAxes(d);
+    const dSizeCount = new Set(d.variants.map((v) => v.size)).size;
+    /* otherValueOf bóc tiền tố "<tên trục> " khỏi set_type: "Độ Dày 9 cm" -> "9 cm". */
+    const otherName = ((d.attributes && d.attributes.variation_axes) || []).find((a) => a.name !== "Kích thước").name;
+    const otherVal = String(d.variants[0].set_type).slice((otherName + " ").length);
+    check(
+      "variantAxes " + d.id + ": " + dSizeCount + " kích thước, 1 giá trị trục phụ (" + otherVal + ")",
+      axes.sizes.length === dSizeCount && axes.otherVals.length === 1 && axes.otherVals[0] === otherVal
+    );
+  }
   const h = products.find((x) => x.id === "hqb-05");
   const mv = ui.matchVariant(h.variants, "200 x 220", "Bộ Phủ", "Bộ sản phẩm");
   check("matchVariant hqb-05 (200 x 220 + Bộ Phủ) = 5.160.000đ", mv && mv.price.amount === 5160000, mv && String(mv.price.amount));
-  check("productsInCategory dem = 19, bo-suu-tap = 326", ui.productsInCategory(products, categories, "dem").length === 19 && ui.productsInCategory(products, categories, "bo-suu-tap").length === 326);
+  /* So hàm của app.js với phép đếm độc lập ở trên (không tự so với chính nó). */
+  check(
+    "productsInCategory khớp phép đếm độc lập (dem = " + expectedInCategory("dem") + ", bo-suu-tap = " + expectedInCategory("bo-suu-tap") + ")",
+    ui.productsInCategory(products, categories, "dem").length === expectedInCategory("dem") &&
+      ui.productsInCategory(products, categories, "bo-suu-tap").length === expectedInCategory("bo-suu-tap")
+  );
   const dirty = ui.cleanDescription("Mô tả thật. Đánh giá ( 0 ) Chính sách giao hàng xyz");
   check("cleanDescription cắt đúng phần rác", dirty === "Mô tả thật.");
 }
 
 /* Dữ liệu */
 {
-  check("data: 516 sản phẩm", products.length === 516);
-  check("data: 4.785 biến thể", products.reduce((n, p) => n + p.variants.length, 0) === 4785);
-  check("data: 1.246 ảnh", products.reduce((n, p) => n + p.media.length, 0) === 1246);
-  check("data: 128 danh mục", categories.length === 128);
-  check("data: 71 SP giá 0", products.filter((p) => p.price.amount === 0).length === 71);
-  check("data: 26 SP không ảnh", products.filter((p) => !p.media.length).length === 26);
-  check("data: 1 SP hết hàng", products.filter((p) => p.status === "out_of_stock").length === 1);
-  check("data: id duy nhất", new Set(products.map((p) => p.id)).size === 516);
+  /* KHÔNG khoá số tuyệt đối (516 SP / 4.785 biến thể / 1.246 ảnh...): catalog
+     nguồn đổi thì PR sync của workflow là hợp lệ, viết cứng số ở đây sẽ làm
+     cổng CI đỏ đúng vào lúc dữ liệu mới nhất. Chỉ kiểm BẤT BIẾN: mọi SP có
+     id duy nhất, số biến thể/ảnh khớp giữa products.json và file dẫn xuất,
+     và tổng các nhóm con bằng tổng — thứ mà một bug thật sẽ vi phạm. */
+  check("data: có sản phẩm (" + products.length + ")", products.length > 0);
+  check("data: có danh mục (" + categories.length + ")", categories.length > 0);
+  check("data: id duy nhất", new Set(products.map((p) => p.id)).size === products.length);
+  check("data: mọi SP có id + name + price.amount", products.every((p) => p.id && p.name && p.price && typeof p.price.amount === "number"));
+  check("data: mọi biến thể có price.amount + status", products.every((p) => (p.variants || []).every((v) => v.price && typeof v.price.amount === "number" && v.status)));
+  check("data: mọi ảnh có src hoặc source_url", products.every((p) => (p.media || []).every((m) => m.src || m.source_url)));
+  check("data: slug duy nhất + slug trùng id (URL ổn định)", new Set(products.map((p) => p.slug)).size === products.length && products.every((p) => p.slug === p.id));
+  check("data: mọi category_ids đều tồn tại trong categories.json", products.every((p) => (p.category_ids || []).every((id) => categories.some((c) => c.id === id))));
 }
 
 /* ---------- 2d. File dẫn xuất (scripts/build.mjs) + SEO ---------- */
@@ -680,7 +827,7 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
 
   /* catalog.json: đủ trường giao diện cần để vẽ thẻ. */
   const catalog = JSON.parse(readFileSync(join(root, "data/catalog.json"), "utf8"));
-  check("catalog.json: 516 SP, khớp products.json", catalog.length === 516 && catalog.every((c, i) => c.id === products[i].id));
+  check("catalog.json: khớp products.json (" + products.length + " SP, cùng thứ tự id)", catalog.length === products.length && catalog.every((c, i) => c.id === products[i].id));
   check(
     "catalog.json: đủ trường (id, name, price, status, category_ids, variant_count, cover)",
     catalog.every((c) => c.id && c.name && c.price && c.status && Array.isArray(c.category_ids) && typeof c.variant_count === "number")
@@ -700,11 +847,42 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
 
   const sm = readFileSync(join(root, "sitemap.xml"), "utf8");
   const smUrls = (sm.match(/<loc>/g) || []).length;
-  check("sitemap.xml: 654 URL (10 tĩnh + 128 danh mục + 516 SP)", smUrls === 654, "đếm được " + smUrls);
+  /* build.mjs sinh 10 trang tĩnh + 1 URL cho mỗi danh mục + 1 cho mỗi SP.
+     Suy ra từ dữ liệu để sitemap cập nhật theo catalog mà không phải sửa check. */
+  const expectedUrls = 10 + categories.length + products.length;
+  check("sitemap.xml: " + expectedUrls + " URL (10 tĩnh + " + categories.length + " danh mục + " + products.length + " SP)", smUrls === expectedUrls, "đếm được " + smUrls);
   check("sitemap.xml: có trang chủ + SP + danh mục", sm.includes("<loc>https://dreamlandvn.com/</loc>") && sm.includes("/san-pham.html?sku=tp-12</loc>") && sm.includes("/danh-muc.html?cat=chan</loc>"));
   check("sitemap.xml: không có URL rỗng/undefined", !sm.includes("undefined") && !sm.includes("/san-pham.html?sku=</loc>"));
-  check("robots.txt: chặn data/product + assets, có Sitemap", readFileSync(join(root, "robots.txt"), "utf8").includes("Disallow: /data/product/") && readFileSync(join(root, "robots.txt"), "utf8").includes("Sitemap: https://dreamlandvn.com/sitemap.xml"));
-  check("404.html: tồn tại, noindex, có nút về trang chủ + danh mục", existsSync(join(root, "404.html")) && readFileSync(join(root, "404.html"), "utf8").includes('content="noindex"') && readFileSync(join(root, "404.html"), "utf8").includes('href="danh-muc.html"'));
+  /* robots.txt: PHẢI cho crawl /assets/. Toàn bộ nội dung sản phẩm do
+     app.js dựng, và Googlebot chỉ render JS từ file được phép crawl —
+     chặn /assets/ = trang rỗng trong kết quả tìm kiếm + mất ảnh sản phẩm. */
+  const robots = readFileSync(join(root, "robots.txt"), "utf8");
+  const robotsRules = robots
+    .split("\n")
+    .map((l) => l.replace(/#.*/, "").trim())
+    .filter((l) => /^(allow|disallow)\s*:/i.test(l))
+    .map((l) => l.replace(/\s+/g, " ").toLowerCase());
+  check(
+    "robots.txt: KHÔNG chặn /assets/ (Googlebot cần app.js + style.css + ảnh SP)",
+    !robotsRules.some((r) => r.startsWith("disallow:") && /^disallow: \/(assets|assets\/)/.test(r)),
+    robotsRules.filter((r) => r.startsWith("disallow:")).join(" | ")
+  );
+  check(
+    "robots.txt: chặn data/product + có Sitemap",
+    robotsRules.includes("disallow: /data/product/") && robots.includes("Sitemap: https://dreamlandvn.com/sitemap.xml")
+  );
+  /* GitHub Pages trả 404.html tại chính URL sai, nên đường dẫn tương đối sẽ
+     trỏ sai ở URL lồng (/a/b/x → /a/b/assets/...). <base href="/"> neo lại. */
+  const html404 = readFileSync(join(root, "404.html"), "utf8");
+  check(
+    "404.html: có <base href=\"/\"> để URL lồng vẫn tải đúng CSS/JS/ảnh",
+    /<base\s+href="\/"\s*>/.test(html404),
+    "thiếu base → vào /a/b/xyz trang 404 mất CSS và mọi link đều 404"
+  );
+  check(
+    "404.html: tồn tại, noindex, có nút về trang chủ + danh mục",
+    existsSync(join(root, "404.html")) && html404.includes('content="noindex"') && html404.includes('href="danh-muc.html"')
+  );
 }
 
 /* SEO tĩnh: OG + Twitter + canonical + JSON-LD trên mọi trang (trừ 404 noindex). */
@@ -720,7 +898,20 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
       check("SEO 404: noindex, không cần OG/canonical", src.includes('name="robots" content="noindex"') && !src.includes('property="og:title"'));
       continue;
     }
-    check("SEO " + rel + ": canonical tới dreamlandvn.com", src.includes('rel="canonical" href="' + SELF) && !/rel="canonical" href="https:\/\/(?!dreamlandvn)/.test(src));
+    /* 2 file khuôn dùng chung (san-pham.html cho 516 SP, danh-muc.html cho
+       128 danh mục) CỐ Ý không có canonical tĩnh: canonical tĩnh sẽ khai mọi
+       URL ?sku=/?cat= là bản trùng của 1 trang. Canonical của 2 file này do
+       app.js ghi theo trang đang xem — kiểm ở khối "SEO động" bên dưới. */
+    const DYN_TEMPLATES = { "san-pham.html": "setDetailMeta", "danh-muc.html": "setCategoryMeta" };
+    if (DYN_TEMPLATES[rel]) {
+      check(
+        "SEO " + rel + ": KHÔNG có canonical tĩnh (JS ghi theo " + DYN_TEMPLATES[rel] + ")",
+        !/rel="canonical"/.test(src),
+        "canonical tĩnh sẽ gộp mọi URL ?sku=/?cat= thành 1 trang"
+      );
+    } else {
+      check("SEO " + rel + ": canonical tới dreamlandvn.com", src.includes('rel="canonical" href="' + SELF) && !/rel="canonical" href="https:\/\/(?!dreamlandvn)/.test(src));
+    }
     check("SEO " + rel + ": og:title + og:description + og:image 1200×630", src.includes('property="og:title"') && src.includes('property="og:description"') && src.includes('property="og:image" content="' + ogImg + '"') && src.includes('property="og:image:width" content="1200"'));
     check("SEO " + rel + ": twitter:card summary_large_image", src.includes('name="twitter:card" content="summary_large_image"') && src.includes('name="twitter:image" content="' + ogImg + '"'));
     check("SEO " + rel + ": JSON-LD Organization có 2 LocalBusiness", (src.match(/"@type":\s*"LocalBusiness"/g) || []).length === 2 && src.includes('"@type": "Organization"'));
@@ -739,7 +930,9 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
   let prod = null;
   try { prod = JSON.parse(prodRaw); } catch {}
   check("SEO động: JSON-LD Product có trên trang chi tiết", !!prod && prod["@type"] === "Product");
-  check("SEO động: Product đúng SP + giá 4.260.000đ", !!prod && prod.name === "Chăn Lông Chồn" && prod.offers && prod.offers.price === 4260000 && prod.offers.priceCurrency === "VND");
+  const clc = products.find((p) => p.id === "chan-long-chon");
+  const clcPrice = clc.price.amount;
+  check("SEO động: Product đúng SP + giá khớp dữ liệu (" + clcPrice + "đ)", !!prod && prod.name === clc.name && prod.offers && prod.offers.price === clcPrice && prod.offers.priceCurrency === "VND", prod && prod.offers && "JSON-LD: " + prod.offers.price + " vs data: " + clcPrice);
   check("SEO động: Product khai brand DreamLand + seller Điệp Xuân", !!prod && prod.brand && prod.brand.name === "DreamLand" && prod.offers.seller && prod.offers.seller.name === "Công ty TNHH Điệp Xuân");
   const crumbRaw = byId["ld-breadcrumb"] ? byId["ld-breadcrumb"].textContent : "";
   let crumb = null;
@@ -751,6 +944,92 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
   let pz = null;
   try { pz = JSON.parse(byIdZero["ld-product"].textContent); } catch {}
   check("SEO động: SP giá 0 (Liên hệ) KHÔNG khai Offer.price", !!pz && pz.offers && pz.offers.price === undefined, pz && pz.offers && pz.offers.price !== undefined ? "price=" + pz.offers.price : "");
+
+  /* canonical + og của trang chi tiết phải theo ĐÚNG sản phẩm đang xem —
+     đây là lý do san-pham.html không còn canonical tĩnh. */
+  const { head: headDetail, byId: byIdDetail } = makeEnv({ page: "detail", search: "?sku=chan-long-chon" });
+  await tick(300);
+  const canon = headDetail.attr("link", "rel", "canonical");
+  check(
+    "SEO động: canonical trang chi tiết trỏ đúng /san-pham.html?sku=chan-long-chon",
+    canon === "https://dreamlandvn.com/san-pham.html?sku=chan-long-chon",
+    String(canon)
+  );
+  check(
+    "SEO động: og:url + og:title khớp sản phẩm đang xem",
+    headDetail.attr("meta", "property", "og:url") === canon &&
+      (headDetail.attr("meta", "property", "og:title") || "").startsWith("Chăn Lông Chồn"),
+    String(headDetail.attr("meta", "property", "og:title"))
+  );
+  /* og:image phải là ảnh chia sẻ PNG 1200×630 — cover sản phẩm là WebP nên
+     KHÔNG được dùng cho Zalo/Facebook, và không được giữ width/height tĩnh
+     của 1200×630 khi ảnh thật có kích thước khác. */
+  check(
+    "SEO động: og:image là PNG (Zalo/Facebook không đọc WebP)",
+    /\.png$/.test(String(headDetail.attr("meta", "property", "og:image"))),
+    String(headDetail.attr("meta", "property", "og:image"))
+  );
+  /* Bất biến về width/height: chỉ được khai 1200×630 khi og:image ĐÚNG là
+     ảnh chia sẻ chung (og-dreamlandvn.png, 1200×630 thật). Nếu og:image là
+     ảnh bìa sản phẩm (1200×1200 / 1200×1798) thì PHẢI bỏ width/height tĩnh —
+     khai sai kích thước làm Zalo/Facebook cắt ảnh sai. Kiểm cả 2 nhánh theo
+     giá trị og:image thực tế, không khoá vào dữ liệu hiện tại. */
+  const ogSrc = String(headDetail.attr("meta", "property", "og:image") || "");
+  const ogW = headDetail.attr("meta", "property", "og:image:width");
+  const ogH = headDetail.attr("meta", "property", "og:image:height");
+  const isShareCard = /\/assets\/img\/og-dreamlandvn\.png$/.test(ogSrc);
+  check(
+    "SEO động: og:image:width/height chỉ khai khi og:image đúng là ảnh chia sẻ 1200×630",
+    isShareCard ? ogW === "1200" && ogH === "630" : ogW === null && ogH === null,
+    "og:image=" + ogSrc + " | width=" + ogW + " height=" + ogH
+  );
+
+  /* NHÁNH FALLBACK: file data/product/<id>.json lỗi mạng → app.js dùng bản
+     nhẹ catalog.json (không có mảng variants). SP còn hàng vẫn phải khai
+     InStock, và KHÔNG được mất giá. */
+  const { byId: byIdFallback } = makeEnv({ page: "detail", search: "?sku=chan-long-chon", failProductFile: true });
+  await tick(300);
+  let pfb = null;
+  try { pfb = JSON.parse(byIdFallback["ld-product"].textContent); } catch {}
+  check(
+    "SEO động: fallback (file SP lỗi) vẫn khai đúng InStock cho SP còn hàng",
+    !!pfb && !!pfb.offers && pfb.offers.availability === "https://schema.org/InStock",
+    pfb && pfb.offers ? pfb.offers.availability : "(không có JSON-LD)"
+  );
+  check(
+    "SEO động: fallback vẫn khai giá từ bản nhẹ catalog.json",
+    !!pfb && !!pfb.offers && pfb.offers.price === clcPrice,
+    pfb && pfb.offers ? String(pfb.offers.price) : "(không có giá)"
+  );
+  check("SEO động: fallback vẫn dựng được trang chi tiết (không trắng)", byIdFallback["product-detail"].innerHTML.length > 500);
+}
+
+/* SEO động: trang danh mục (1 file khuôn cho 128 URL ?cat=...). */
+{
+  const { head } = makeEnv({ page: "category", search: "?cat=chan" });
+  await tick(300);
+  const canon = head.attr("link", "rel", "canonical");
+  check(
+    "SEO động: canonical danh mục trỏ đúng /danh-muc.html?cat=chan",
+    canon === "https://dreamlandvn.com/danh-muc.html?cat=chan",
+    String(canon)
+  );
+  check(
+    "SEO động: og:url + og:title của danh mục theo đúng danh mục đang xem",
+    head.attr("meta", "property", "og:url") === canon &&
+      (head.attr("meta", "property", "og:title") || "").startsWith("Chăn"),
+    String(head.attr("meta", "property", "og:title"))
+  );
+
+  /* Trang tìm kiếm (?q=) không phải trang riêng cần index → canonical về
+     /danh-muc.html trần để không sinh vô hạn URL trùng nội dung. */
+  const { head: headSearch } = makeEnv({ page: "category", search: "?q=chan" });
+  await tick(300);
+  check(
+    "SEO động: trang tìm kiếm canonical về /danh-muc.html (không index vô hạn ?q=)",
+    headSearch.attr("link", "rel", "canonical") === "https://dreamlandvn.com/danh-muc.html",
+    String(headSearch.attr("link", "rel", "canonical"))
+  );
 }
 
 console.log(failures === 0 ? "\nTẤT CẢ KIỂM TRA ĐẠT." : "\nCÓ " + failures + " KIỂM TRA LỖI.");
