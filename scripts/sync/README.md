@@ -62,7 +62,7 @@ chờ lần trước xong).
 
 Thứ tự các bước: scrape → images → validate (+ safety gate) →
 **build** (`scripts/build.mjs`: catalog.json + product/*.json + sitemap.xml) →
-**prerender** (`scripts/prerender.mjs`: 644 trang HTML tĩnh) → diff →
+**prerender** (`scripts/prerender.mjs`: 645 trang HTML tĩnh) → diff →
 dọn file trung gian (`products.full.jsonl`, `discovery.json`,
 `run-stats.json`, `sync-diff.json`) → mở PR.
 
@@ -76,6 +76,44 @@ dọn file trung gian (`products.full.jsonl`, `discovery.json`,
 > Dấu `/` cuối URL là **bắt buộc**: GitHub Pages chỉ phục vụ thư mục qua
 > `<dir>/index.html` khi URL có `/`; thiếu `/` thì Pages trả 301 rồi 404.
 > `check.mjs` gọi `prerender.mjs --check` nên trang lệch dữ liệu là CI đỏ.
+
+## Router client (assets/js/router.js)
+
+Chuyển trang nội bộ **không reload**: click link → fetch HTML đích → chỉ
+hoán đổi `<main>`, cập nhật `<title>`/meta/canonical → `pushState`. Giữ vị
+trí cuộn khi Back/Forward. Prefetch khi hover/focus.
+
+Nguyên tắc: **progressive enhancement** — mọi `<a href>` vẫn là link thật,
+router chỉ tăng tốc. JS lỗi hoặc tắt JS thì site chạy như MPA bình thường.
+Fetch lỗi → `location.href = url` để user không bị kẹt.
+
+`app.js` phơi `DreamLandUI.reboot()` để router gọi lại render sau mỗi lần
+đổi `<main>`; dữ liệu đã cache trong bộ nhớ nên không fetch lại.
+
+Trang chính sách dùng `loadShell()` (chỉ `site.json` + `categories.json`)
+thay vì `loadData()` — trước đây tải thừa 20 KB gzip `catalog.json` cho
+~4 KB nội dung.
+
+### Chuẩn hoá URL cũ (`canonicalizeLegacyUrl`)
+
+URL cũ đã được Google index từ trước khi tách URL path:
+
+| URL cũ | Đổi thành |
+|---|---|
+| `/san-pham.html?sku=<id>` | `/san-pham/<id>/` |
+| `/danh-muc.html?cat=<id>` | `/danh-muc/<id>/` |
+| `/danh-muc.html` | `/danh-muc/` |
+| `/danh-muc.html?q=...` | **giữ nguyên** (kết quả động, canonical về `/danh-muc/`) |
+
+Dùng `history.replaceState` — **không thêm history entry**, nên Back không
+bị kẹt ở URL cũ. Đây là "redirect phía client": nội dung đã đúng ngay từ
+lần tải đầu (app.js đọc `?sku=`/`?cat=`), router chỉ thay URL trên thanh
+địa chỉ.
+
+**Giới hạn:** đây KHÔNG phải HTTP 301. Bot không chạy JS vẫn thấy URL cũ
+trả 200; chúng được xử lý bằng `rel=canonical` trỏ về URL mới (app.js gán).
+Muốn 301 thật thì cần Cloudflare Redirect Rule (GitHub Pages không hỗ trợ
+rewrite) — xem PR/ghi chú riêng.
 
 > Vì sao 4 lần/năm: catalog nguồn đổi rất ít (lần sync 28/11 chỉ lệch 3
 > file metadata, 0 SP thêm/gỡ), còn mỗi lần quét toàn bộ tốn ~30 phút cào

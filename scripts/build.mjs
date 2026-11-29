@@ -76,6 +76,7 @@ const siteLastmod = String(syncState.last_run_at || "").slice(0, 10) || "2026-11
 const STATIC_PAGES = [
   ["index.html", "1.0"],
   ["danh-muc.html", "0.9"],
+  ["danh-muc/", "0.9"],
   ["he-thong-cua-hang.html", "0.7"],
   ["huong-dan-mua-hang.html", "0.6"],
   ["cau-hoi-thuong-gap.html", "0.6"],
