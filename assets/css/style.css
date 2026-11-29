@@ -1,7 +1,10 @@
 /* dreamlandvn.com — giao diện tay viết, mobile-first, không framework.
    Phong cách kế thừa từ everon.site (11/2026), điều chỉnh cho DreamLand:
    logo chữ DREAMLAND + ĐIỆP XUÂN, ô tìm kiếm ở header, chip danh mục
-   con, nút biến thể mờ khi tổ hợp không bán. */
+   con, nút biến thể mờ khi tổ hợp không bán.
+   PHIÊN BẢN CHỐNG CACHE: style.css?v=6. Khi sửa file này phải tăng số ở
+   đây VÀ tăng đồng loạt ?v= trong cả 11 file HTML; scripts/check.mjs so
+   khớp hai bên nên lệch là báo lỗi. */
 :root {
   --ink: #1c2430;
   --muted: #5b6572;

@@ -28,10 +28,22 @@ function walk(dir, out) {
 }
 
 /* ---------- 1. Kiểm tra tĩnh ---------- */
-/* everon-ref/ chỉ là file tham khảo lúc làm, không phải file của site. */
-const files = walk(root, []).filter(
-  (f) => /\.(html|css|js)$/.test(f) && !f.includes("/scripts/") && !f.includes("/data/") && !f.includes("/everon-ref/")
-);
+/* everon-ref/ chỉ là file tham khảo lúc làm, không phải file của site.
+   QUAN TRỌNG: phải so khớp theo đường dẫn TƯƠNG ĐỐI so với root. Trước đây
+   filter so khớp đường dẫn tuyệt đối (!f.includes("/data/")), nên khi repo
+   được checkout vào thư mục có tên "data" (ví dụ /data/dreamland, hoặc bất
+   kỳ runner nào dùng /data/...) thì MỌI file đều bị loại và toàn bộ khối
+   kiểm tra tĩnh bị bỏ qua mà script vẫn báo PASS — CI xanh trên một bộ
+   check rỗng. */
+const relPath = (f) => f.slice(root.length + 1).split("\\").join("/");
+const files = walk(root, []).filter((f) => {
+  const rel = relPath(f);
+  return /\.(html|css|js)$/.test(rel) && !rel.startsWith("scripts/") && !rel.startsWith("data/") && !rel.startsWith("everon-ref/");
+});
+if (files.length === 0) {
+  console.error("LỖI: không tìm thấy file HTML/CSS/JS nào để kiểm tra — kiểm tra tĩnh sẽ rỗng, dừng ngay.");
+  process.exit(1);
+}
 for (const f of files) {
   const src = readFileSync(f, "utf8");
   check(
@@ -74,7 +86,15 @@ check("CSS có kiểu dropdown menu Sản phẩm", css.includes(".nav-panel") &&
    còn lại 6px vì link lồng trong .nav-drop vẫn inline — đo thật bằng
    Chromium ở 1473/1280/1024px; sau fix lệch 0,00px ở cả 3 cỡ). */
 const desk721 = (css.match(/@media \(min-width: 721px\) \{[\s\S]*?\n\}/) || [""])[0];
-check("CSS căn hàng menu desktop: .nav-drop thành flex trong @media (min-width: 721px)", desk721.includes(".nav-drop { display: flex; align-items: center; }"));
+/* Chỉ cần .nav-drop là flex + căn giữa. Không so khớp cả chuỗi tuyệt đối:
+   #17 thêm padding-bottom/margin-bottom (cầu hover) vào cùng rule nên so
+   khớp tuyệt đối báo lỗi oan dù CSS vẫn đúng. */
+const navDropRule = (desk721.match(/\.nav-drop \{[^}]*\}/) || [""])[0];
+check(
+  "CSS căn hàng menu desktop: .nav-drop thành flex trong @media (min-width: 721px)",
+  /display:\s*flex/.test(navDropRule) && /align-items:\s*center/.test(navDropRule),
+  navDropRule || "(không tìm thấy rule .nav-drop)"
+);
 check("CSS căn giữa mũi tên ▾ với chữ: .nav-drop-link thành inline-flex", desk721.includes(".nav-drop-link { display: inline-flex; align-items: center; }"));
 const mobStart = css.indexOf("@media (max-width: 720px)");
 const mobEnd = css.indexOf("@media (max-width: 480px)", mobStart);
@@ -105,8 +125,15 @@ check("CSS có kiểu nút biến thể mờ (disabled)", css.includes(".opt:dis
 check("CSS có lưới 2 địa điểm", css.includes(".loc-grid") && css.includes(".loc-card"));
 check("footer mới: CSS có .footer-bottom + .footer-policy h3/ul/li (giống Everon)", css.includes(".footer-bottom") && css.includes(".footer-policy h3") && css.includes(".footer-policy ul") && css.includes(".footer-policy li"));
 check("footer mới: CSS có lưới .footer-grid 1 cột mobile + 2fr 1fr từ 720px (giống Everon)", css.includes(".footer-grid") && css.includes("grid-template-columns: 1fr") && css.includes("grid-template-columns: 2fr 1fr") && css.includes("@media (min-width: 720px)"));
+/* Favicon #18: dùng chính logo Điệp Xuân MetallicBrown (path, màu nâu
+   metallic #A83C12) thay cho chữ D nền navy vẽ tay trước đó — nên không
+   còn >D< hay #10233a trong file. Chỉ kiểm SVG hợp lệ + đúng màu thương hiệu. */
 const favicon = existsSync(join(root, "favicon.svg")) ? readFileSync(join(root, "favicon.svg"), "utf8") : "";
-check("favicon.svg tồn tại, là SVG hợp lệ, chữ D nền navy", favicon.includes("<svg") && favicon.includes(">D<") && favicon.includes("#10233a"));
+check(
+  "favicon.svg tồn tại, là SVG hợp lệ, dùng màu nâu metallic #A83C12",
+  favicon.includes("<svg") && favicon.includes("viewBox") && favicon.includes('fill="#A83C12"'),
+  favicon ? "" : "(thiếu file favicon.svg)"
+);
 /* 2 địa điểm theo Google Business Profile (đã xác nhận 25/11/2026). */
 const siteJson = JSON.parse(readFileSync(join(root, "data/site.json"), "utf8"));
 check("site.json: có 2 địa điểm", Array.isArray(siteJson.locations) && siteJson.locations.length === 2);
@@ -166,7 +193,10 @@ for (const [file, title] of POLICY_PAGES) {
   check("chính sách: " + file + " có tiêu đề đúng", src.includes("<title>" + title + " | DreamLand Điệp Xuân</title>"));
   check("chính sách: " + file + " có breadcrumb về trang chủ", src.includes('<a href="index.html">Trang chủ</a>'));
   check("chính sách: " + file + " có khối Cần hỗ trợ (Zalo + Gọi)", src.includes("Cần hỗ trợ?") && src.includes("zalo.me/0911825151") && src.includes("zalo.me/0363089565") && src.includes("tel:0911825151") && src.includes("tel:0363089565"));
-  check("chính sách: " + file + " dùng chung style.css?v=5", src.includes('assets/css/style.css?v=5'));
+  /* Không hardcode số phiên bản ở đây — chỉ cần trỏ style.css có tham số
+     chống cache. Việc MỌI trang dùng CÙNG một phiên bản được kiểm riêng
+     bên dưới, tránh phải sửa 2 chỗ mỗi lần bump (?v=). */
+  check("chính sách: " + file + " trỏ style.css có tham số chống cache", /assets\/css\/style\.css\?v=\d+/.test(src));
   check("chính sách: " + file + " không nhắc thêm vào giỏ / thanh toán online", !/thêm vào giỏ/i.test(src) && !/thanh toán online/i.test(src));
   check("chính sách: " + file + " không có giá sale / Tiết kiệm", !/% giảm/i.test(src) && !/Tiết kiệm/i.test(src));
 }
@@ -183,9 +213,44 @@ for (const f of files.filter((x) => x.endsWith(".html"))) {
   check("footer chính sách giống Everon: h3 + ul/li đủ 8 link: " + rel, footer.includes("<h3>Chính sách &amp; hỗ trợ</h3>") && footer.includes("<ul>") && (footer.match(/<li><a href="/g) || []).length === 8);
   check("dọn dẹp: footer không còn dòng GPDKKD/Xưởng cũ: " + rel, !footer.includes("Xưởng: Khu làng nghề"));
   check("footer bố cục giống Everon: .footer-grid chứa div thương hiệu + nav chính sách: " + rel, footer.includes('<div class="footer-grid">') && footer.indexOf('class="footer-grid"') < footer.indexOf('class="footer-brand"') && footer.indexOf('class="footer-brand"') < footer.indexOf('class="footer-policy"') && footer.includes("      </nav>\n    </div>\n    <div class=\"footer-bottom\">"));
-  check("header có logo Điệp Xuân tự host: " + rel, src.includes('src="assets/img/logo-diep-xuan.png"'));
+  /* #18: logo Điệp Xuân chuyển sang SVG (cùng file với favicon) — PNG cũ
+     đã bị gỡ khỏi repo, mọi trang phải trỏ đúng SVG. */
+  check("header có logo Điệp Xuân tự host (SVG): " + rel, src.includes('src="assets/img/logo-diep-xuan.svg"'));
+  check("logo cũ đã gỡ hết (không còn trỏ logo-diep-xuan.png): " + rel, !src.includes("logo-diep-xuan.png"));
 }
-check("logo Điệp Xuân tự host tồn tại (assets/img/logo-diep-xuan.png)", existsSync(join(root, "assets/img/logo-diep-xuan.png")));
+check("logo Điệp Xuân tự host tồn tại (assets/img/logo-diep-xuan.svg)", existsSync(join(root, "assets/img/logo-diep-xuan.svg")));
+check("logo PNG cũ đã được gỡ khỏi repo (assets/img/logo-diep-xuan.png)", !existsSync(join(root, "assets/img/logo-diep-xuan.png")));
+const logoSvg = existsSync(join(root, "assets/img/logo-diep-xuan.svg")) ? readFileSync(join(root, "assets/img/logo-diep-xuan.svg"), "utf8") : "";
+check("logo SVG dùng màu nâu metallic #A83C12 (thống nhất với favicon)", logoSvg.includes('fill="#A83C12"'));
+check("logo SVG trùng favicon (1 nguồn hình duy nhất)", logoSvg.length > 0 && logoSvg === favicon);
+
+/* Chống lệch phiên bản asset giữa các trang: từng có 8 trang chính sách kẹt
+   ở style.css?v=5 trong khi 3 trang chính đã lên ?v=6, khiến máy khách còn
+   cache CSS cũ (menu tablet hỏng) ở đúng các trang ít truy cập. Mọi trang
+   phải dùng CÙNG một phiên bản cho mỗi file asset, và phiên bản phải khớp
+   phiên bản trong comment đầu assets/css/style.css / assets/js/app.js. */
+const htmlFiles = files.filter((x) => x.endsWith(".html"));
+const cssVersions = new Set();
+const jsVersions = new Set();
+for (const f of htmlFiles) {
+  const src = readFileSync(f, "utf8");
+  const rel = f.replace(root + "/", "");
+  const mCss = src.match(/assets\/css\/style\.css\?v=(\d+)/);
+  const mJs = src.match(/assets\/js\/app\.js\?v=(\d+)/);
+  check("asset: " + rel + " có đúng 1 link style.css kèm ?v=", (src.match(/assets\/css\/style\.css/g) || []).length === 1 && !!mCss);
+  if (mCss) cssVersions.add(mCss[1]);
+  if (mJs) jsVersions.add(mJs[1]);
+}
+check("asset: mọi trang dùng CÙNG một style.css?v (không trang nào kẹt bản cũ)", cssVersions.size === 1, cssVersions.size > 1 ? "các phiên bản: " + [...cssVersions].join(", ") : "");
+check("asset: mọi trang dùng CÙNG một app.js?v", jsVersions.size <= 1, [...jsVersions].join(", "));
+const cssVer = [...cssVersions][0];
+const jsVer = [...jsVersions][0];
+check("asset: ?v= trong HTML khớp comment ở đầu style.css", css.includes("style.css?v=" + cssVer), "HTML ?v=" + cssVer);
+check(
+  "asset: ?v= trong HTML khớp comment ở đầu app.js",
+  !jsVer || appJs.includes("app.js?v=" + jsVer),
+  "HTML ?v=" + jsVer
+);
 check("CSS có màu nhấn đỏ nâu Điệp Xuân #A93C11 + tông sáng cho nền tối", css.includes("--rust: #A93C11") && css.includes("--rust-light: #E86A3C"));
 check("CSS chữ ĐIỆP XUÂN dùng tông sáng trên nền navy", css.includes(".brand-lockup em") && css.includes("color: var(--rust-light)"));
 check("CSS giữ rule .brand > span:last-child ẩn tagline trên mobile (fix PR #7)", css.includes(".brand > span:last-child { display: none; }"));

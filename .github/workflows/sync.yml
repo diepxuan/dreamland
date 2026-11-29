@@ -5,7 +5,7 @@
 # Luồng chạy (thứ tự quan trọng):
 #   1. scrape-full.mjs — cập nhật dữ liệu từ dreamland.vn (Store API +
 #      WP REST API lấy modified). Mặc định chạy TĂNG DẦN (chỉ SP có
-#      modified đổi hoặc SP mới); Chủ nhật hoặc full_scan thì --full.
+#      modified đổi hoặc SP mới); chạy theo lịch quý hoặc full_scan thì --full.
 #   2. images.mjs — tải ảnh MỚI/THAY ĐỔI về assets/img/products/<id>/*.webp
 #      (thu nhỏ tối đa 1200px, WebP q70), song song với cập nhật dữ liệu
 #      (chạy sau scrape vì cần danh sách source_url mới nhất). Ảnh không

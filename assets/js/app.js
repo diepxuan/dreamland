@@ -5,7 +5,10 @@
    Lưu ý: không có link nào trong giao diện trỏ ra ngoài site.
    Quy tắc giá: hiển thị GIÁ GỐC (compare_at_price); giá 0 hiện
    "Liên hệ", không hiện 0đ. Ảnh: ưu tiên ảnh tự lưu trong repo,
-   lỗi thì fallback sang ảnh nguồn, cả 2 lỗi thì hiện ảnh placeholder. */
+   lỗi thì fallback sang ảnh nguồn, cả 2 lỗi thì hiện ảnh placeholder.
+   PHIÊN BẢN CHỐNG CACHE: app.js?v=2. Khi sửa file này phải tăng số ở
+   đây VÀ tăng đồng loạt ?v= trong 3 file HTML dùng JS; scripts/check.mjs
+   so khớp hai bên nên lệch là báo lỗi. */
 (function () {
   "use strict";
 
