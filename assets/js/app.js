@@ -592,6 +592,10 @@
      Cờ này bảo đảm bindNavMenu chỉ chạy một lần cho toàn bộ vòng đời trang.
      Nếu sau này header được render lại động thì phải reset cờ này. */
   var navBound = false;
+  /* setDrawer nằm trong closure của bindNavMenu nhưng router cần gọi nó để
+     đóng drawer khi chuyển trang (xem closeDrawerIfOpen). Giữ tham chiếu ở
+     scope module. */
+  var closeDrawerFn = null;
   function bindNavMenu() {
     if (navBound) return;
     navBound = true;
@@ -801,6 +805,12 @@
         if (!isMobileNav() && isDrawerOpen()) setDrawer(false);
       });
     }
+    /* Router gọi hàm này sau mỗi lần chuyển trang: drawer đang mở thì phải
+       đóng, nếu không trang mới bị che và body.overflow="hidden" khoá cuộn. */
+    closeDrawerFn = function () {
+      if (isDrawerOpen()) setDrawer(false);
+      closeNavMenu();
+    };
   }
 
   /* ---------- trang chủ ---------- */
@@ -1458,6 +1468,14 @@
         if (window.console) console.error(err);
       });
   }
+  /* Router gọi sau mỗi lần chuyển trang: đóng drawer mobile + panel dropdown
+     nếu đang mở. Không có bước này, bấm link trong menu mobile khiến trang
+     mới bị drawer che và body.overflow="hidden" khoá cuộn (đo thực tế:
+     nav-open=true, overflow=hidden sau khi điều hướng). */
+  function closeDrawerIfOpen() {
+    if (closeDrawerFn) closeDrawerFn();
+  }
+
   /* Router gọi lại sau mỗi lần hoán đổi <main>: body[data-page] đã được
      router cập nhật, cache dữ liệu còn nguyên (cache var ở trên) nên không
      fetch lại lần 2. */
@@ -1492,6 +1510,7 @@
   window.DreamLandUI = {
     cleanDescription: cleanDescription,
     reboot: reboot,
+    closeDrawerIfOpen: closeDrawerIfOpen,
     bootPage: bootPage,
     loadData: loadData,
     loadShell: loadShell,

@@ -288,6 +288,17 @@ check(
   "router.js: đưa focus về <main> sau điều hướng (a11y)",
   routerJs.includes("announceFocus") && routerJs.includes("tabindex") && routerJs.includes("main.focus")
 );
+/* Drawer mobile đang mở khi chuyển trang: phải tự đóng + giải phóng
+   body.overflow. Đo thực tế trước khi sửa: nav-open=true, overflow=hidden
+   sau điều hướng — trang mới bị che và không cuộn được. */
+check(
+  "router.js: đóng drawer mobile trước khi render (không khoá cuộn)",
+  routerJs.includes("closeDrawerIfOpen")
+);
+check(
+  "app.js: phơi closeDrawerIfOpen cho router",
+  appJs.includes("function closeDrawerIfOpen") && appJs.includes("closeDrawerIfOpen: closeDrawerIfOpen")
+);
 /* Chuẩn hoá URL cũ → URL path (redirect phía client). */
 check(
   "router.js: chuẩn hoá ?sku= → /san-pham/<id>/ và ?cat= → /danh-muc/<id>/",
