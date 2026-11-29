@@ -548,7 +548,7 @@
         '<a class="nav-group-title" href="' + esc(categoryUrl(r.id)) + '" aria-expanded="false">' + esc(menuLabel(r)) + ' <span class="nav-count">(' + kids.length + ')</span><span class="nav-caret">▾</span></a>' +
         '<div class="nav-group-links">' + links + "</div></div>";
     }).join("");
-    html += '<a class="nav-all" href="' + esc(ROOT + "danh-muc.html") + '">Xem tất cả sản phẩm →</a>';
+    html += '<a class="nav-all" href="' + esc(ROOT + "danh-muc/") + '">Xem tất cả sản phẩm →</a>';
     panel.innerHTML = html;
   }
   /* Mobile (≤720px) mới chặn điều hướng ở tiêu đề nhóm; desktop tiêu
@@ -1006,7 +1006,11 @@
      Trang tìm kiếm (?q=...) thì canonical về /danh-muc.html: kết quả tìm
      kiếm là nội dung động, không phải trang riêng cần index. */
   function setCategoryMeta(cat, pageTitle, pageLead) {
-    var canonical = cat ? categoryUrl(cat.id) : "danh-muc.html";
+    /* Không có cat (trang "Tất cả sản phẩm") hoặc đang tìm kiếm (?q=):
+       canonical về /danh-muc/ — trang đó TỒN TẠI thật (prerender sinh
+       danh-muc/index.html). Trỏ về "danh-muc.html" là trỏ tới file khuôn
+       không có nội dung tĩnh, còn /danh-muc/ có 48 thẻ + canonical riêng. */
+    var canonical = cat ? categoryUrl(cat.id) : "danh-muc/";
     var url = absPageUrl(canonical);
     var ogImg = SITE_ORIGIN + "/assets/img/og-dreamlandvn.png";
     var title = pageTitle + " | DreamLand Điệp Xuân";

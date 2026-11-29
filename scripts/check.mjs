@@ -253,6 +253,19 @@ check(
   routerJs.includes("location.href = url")
 );
 check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && routerJs.includes("mouseover"));
+/* Chuẩn hoá URL cũ → URL path (redirect phía client). */
+check(
+  "router.js: chuẩn hoá ?sku= → /san-pham/<id>/ và ?cat= → /danh-muc/<id>/",
+  routerJs.includes("canonicalizeLegacyUrl") && routerJs.includes("san-pham/") && routerJs.includes("danh-muc/")
+);
+check(
+  "router.js: chuẩn hoá dùng replaceState (không thêm history entry)",
+  /canonicalizeLegacyUrl[\s\S]{0,2000}replaceState/.test(routerJs)
+);
+check(
+  "router.js: giữ nguyên URL tìm kiếm ?q= (canonical đã gộp, không redirect)",
+  routerJs.includes('p.get("q")')
+);
 /* app.js phải phơi reboot để router gọi lại render sau mỗi lần đổi <main>. */
 check("app.js: phơi DreamLandUI.reboot cho router", appJs.includes("reboot: reboot") && appJs.includes("function reboot()"));
 /* Trang chính sách không được tải catalog 20 KB không dùng tới. */
@@ -299,7 +312,9 @@ for (const f of files.filter((x) => x.endsWith(".html"))) {
     !nav.includes("Trang chủ") && !nav.includes("Liên hệ") && !nav.includes("Showroom") && nav.includes('data-nav="products"') && nav.includes("Sản phẩm"));
   check("header gọn: không còn nút Zalo rời trong drawer: " + rel, !src.includes('class="drawer-zalo"') && !nav.includes("data-zalo-buttons"));
   check("header gọn: logo vẫn link về trang chủ: " + rel, src.includes('<a class="brand" href="index.html">'));
-  check("header gọn: giữ ô tìm kiếm header về danh-muc.html?q=: " + rel, src.includes('class="header-search"') && src.includes('action="danh-muc.html"'));
+  /* Ô tìm kiếm trỏ /danh-muc/ (trang thật, có canonical riêng) chứ không
+     phải danh-muc.html (file khuôn không có nội dung tĩnh). */
+  check("header gọn: giữ ô tìm kiếm header về /danh-muc/?q=: " + rel, src.includes('class="header-search"') && src.includes('action="danh-muc/"'));
   const showroomSec = (src.match(/<section class="showroom"[\s\S]*?<\/section>/) || [""])[0];
   check("dọn dẹp: panel showroom không còn nút Zalo (không còn data-zalo-buttons trong section showroom): " + rel, !showroomSec.includes("data-zalo-buttons") && showroomSec.includes('id="showroom"'));
 }
@@ -502,7 +517,9 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
   );
   check(
     "menu: link con đúng dạng /danh-muc/<id>/ (URL path cho prerender)",
-    (navHtml.match(/href="([^"]+)"/g) || []).every((h) => /^href="(\.\/)?danh-muc\/[^"\/]+\/"$/.test(h) || h === 'href="./danh-muc.html"')
+    (navHtml.match(/href="([^"]+)"/g) || []).every(
+      (h) => /^href="(\.\/)?danh-muc\/[^"\/]+\/"$/.test(h) || h === 'href="./danh-muc/"'
+    )
   );
   const rcN = kidsOf("cac-loai-ruot-chan").length;
   const rgN = kidsOf("cac-loai-ruot-goi").length;
@@ -1154,8 +1171,8 @@ function expectedInCategory(catId) {
   const { head: headSearch } = makeEnv({ page: "category", search: "?q=chan" });
   await tick(300);
   check(
-    "SEO động: trang tìm kiếm canonical về /danh-muc.html (không index vô hạn ?q=)",
-    headSearch.attr("link", "rel", "canonical") === "https://dreamlandvn.com/danh-muc.html",
+    "SEO động: trang tìm kiếm canonical về /danh-muc/ (không index vô hạn ?q=)",
+    headSearch.attr("link", "rel", "canonical") === "https://dreamlandvn.com/danh-muc/",
     String(headSearch.attr("link", "rel", "canonical"))
   );
 }
