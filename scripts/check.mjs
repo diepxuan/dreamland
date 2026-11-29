@@ -264,6 +264,30 @@ check(
   "router.js: applyHead xoá hết thẻ quản lý rồi mới thêm (không tích luỹ JSON-LD)",
   routerJs.includes("MANAGED_SEL") && /querySelectorAll\(MANAGED_SEL\)[\s\S]{0,400}remove\(\)/.test(routerJs)
 );
+/* Hero nằm NGOÀI <main> ở index.html. Chỉ hoán đổi <main> thì hero trang
+   chủ dính lại khi sang trang khác (đo thực tế: /san-pham/tp-12/ vẫn có
+   hero trang chủ + h1 sai). */
+/* Kiểm CẢ 3 mắt xích, không chỉ 1: thu hero khi parse, xoá hero cũ khi
+   swap, chèn hero mới. Thiếu bất kỳ mắt nào là hero trang chủ dính lại
+   (bug đã đo được: /san-pham/tp-12/ hiển thị hero + h1 trang chủ). */
+check(
+  "router.js: hoán đổi cả hero ngoài <main> — thu hero khi parse",
+  routerJs.includes("heroHTML") && /hero\.outerHTML/.test(routerJs)
+);
+check(
+  "router.js: hoán đổi cả hero — XOÁ hero hiện tại trước khi swap",
+  /cur\.remove\(\)/.test(routerJs)
+);
+check(
+  "router.js: hoán đổi cả hero — CHÈN hero của trang đích",
+  /insertAdjacentHTML\("beforebegin", page\.heroHTML\)/.test(routerJs)
+);
+/* Focus: không quản lý thì sau điều hướng activeElement rơi về BODY,
+   screen reader không biết trang đã đổi. */
+check(
+  "router.js: đưa focus về <main> sau điều hướng (a11y)",
+  routerJs.includes("announceFocus") && routerJs.includes("tabindex") && routerJs.includes("main.focus")
+);
 /* Chuẩn hoá URL cũ → URL path (redirect phía client). */
 check(
   "router.js: chuẩn hoá ?sku= → /san-pham/<id>/ và ?cat= → /danh-muc/<id>/",

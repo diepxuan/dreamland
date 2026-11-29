@@ -46,12 +46,23 @@
     var doc = new DOMParser().parseFromString(html, "text/html");
     var main = doc.querySelector("main");
     if (!main) throw new Error("Trang đích không có <main>: " + url);
+    /* Một số trang có khối NGOÀI <main> (index.html có <section class="hero">
+       chứa <h1> trang chủ). Chỉ hoán đổi <main> thì hero của trang cũ dính
+       lại và hero của trang mới không xuất hiện — đo thực tế: sang trang sản
+       phẩm vẫn thấy hero trang chủ. Nên phải giữ cả hero. */
+    var hero = main.previousElementSibling;
+    var heroHTML = "";
+    var heroClass = "";
+    if (hero && hero.classList && hero.classList.contains("hero")) {
+      heroHTML = hero.outerHTML;
+      heroClass = "hero";
+    }
     return {
       doc: doc,
       mainHTML: main.innerHTML,
+      heroHTML: heroHTML,
       title: doc.title,
-      bodyPage: doc.body ? doc.body.getAttribute("data-page") : null,
-      bodyAttrs: doc.body ? Array.prototype.slice.call(doc.body.attributes) : []
+      bodyPage: doc.body ? doc.body.getAttribute("data-page") : null
     };
   }
 
@@ -87,11 +98,38 @@
     document.body.setAttribute("data-page", page.bodyPage);
   }
 
+  /* Hoán đổi vùng nội dung: hero (nếu trang đích có) + <main>.
+     Hero hiện tại bị bỏ nếu trang đích không có hero, để trang sản phẩm
+     không dính hero của trang chủ. */
   function swapContent(page) {
     var main = document.querySelector("main");
     if (!main) return false;
+    /* Xoá hero hiện tại (nếu có) — trang đích có hero thì thêm lại bên dưới. */
+    var cur = main.previousElementSibling;
+    if (cur && cur.classList && cur.classList.contains("hero")) cur.remove();
+    if (page.heroHTML) {
+      main.insertAdjacentHTML("beforebegin", page.heroHTML);
+    }
     main.innerHTML = page.mainHTML;
     return true;
+  }
+
+  /* Sau khi hoán đổi <main>, đưa focus về vùng nội dung mới.
+     Không có bước này: người dùng bàn phím / screen reader bấm link, focus
+     rơi về <body> và họ không biết trang đã đổi (đo thực tế: activeElement
+     sau điều hướng là BODY). Cũng cần cho skip-link hoạt động đúng.
+     Dùng tabindex="-1" + focus({preventScroll:true}) để không nhảy trang,
+     rồi để trình đọc màn hình đọc <h1> của nội dung mới. */
+  function announceFocus() {
+    var main = document.querySelector("main");
+    if (!main) return;
+    if (!main.hasAttribute("tabindex")) main.setAttribute("tabindex", "-1");
+    try {
+      main.focus({ preventScroll: true });
+    } catch (e) {
+      /* Trình duyệt cũ không nhận options: gọi không tham số. */
+      try { main.focus(); } catch (e2) {}
+    }
   }
 
   /* Cập nhật menu active + chạy lại render cho trang mới. app.js phơi
@@ -123,6 +161,12 @@
         if (push) history.pushState({ scrollY: 0 }, "", url);
         currentUrl = url;
         /* Cuộn lên đầu như chuyển trang thật (trừ khi là Back/Forward). */
+        /* Thứ tự quan trọng: focus trước rồi mới cuộn về đầu. focus() có
+           thể làm trình duyệt tự cuộn tới phần tử (kể cả khi element ở
+           trên cùng), nên nếu cuộn trước rồi focus thì vị trí bị lệch vài
+           px. Chỉ báo focus khi điều hướng do người dùng bấm (push), không
+           làm khi Back/Forward — lúc đó người dùng muốn về đúng chỗ cũ. */
+        if (push) announceFocus();
         if (push) window.scrollTo(0, 0);
         reboot();
         /* Báo cho analytics (nếu sau này thêm) và cho test. */
@@ -233,7 +277,7 @@
       var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
       if (isInternalLink(a)) prefetch(a.href);
     });
-    window.__DLRouter = { navigate: navigate, prefetch: prefetch, cache: CACHE, canonicalize: canonicalizeLegacyUrl };
+    window.__DLRouter = { navigate: navigate, prefetch: prefetch, cache: CACHE, canonicalize: canonicalizeLegacyUrl, announceFocus: announceFocus };
   }
 
   if (document.readyState === "loading") {
