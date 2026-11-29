@@ -236,6 +236,31 @@ const logoSvg = existsSync(join(root, "assets/img/logo-diep-xuan.svg")) ? readFi
 check("logo SVG dùng màu nâu metallic #A83C12 (thống nhất với favicon)", logoSvg.includes('fill="#A83C12"'));
 check("logo SVG trùng favicon (1 nguồn hình duy nhất)", logoSvg.length > 0 && logoSvg === favicon);
 
+/* Router client (Phase 2) — kiểm code, không phải hành vi browser (phần
+   hành vi được test bằng Chromium thật khi phát triển; ở đây chặn hồi quy
+   cấu trúc: thiếu popstate/escape hatch là router sẽ phá nút Back). */
+const routerJs = existsSync(join(root, "assets/js/router.js")) ? readFileSync(join(root, "assets/js/router.js"), "utf8") : "";
+check("router.js: tồn tại", routerJs.length > 0);
+check("router.js: xử lý popstate (nút Back/Forward)", routerJs.includes('addEventListener("popstate"'));
+check("router.js: dùng pushState + giữ vị trí cuộn", routerJs.includes("pushState") && routerJs.includes("scrollY"));
+check("router.js: có escape hatch __DL_NO_ROUTER__ cho test", routerJs.includes("__DL_NO_ROUTER__"));
+check(
+  "router.js: chỉ chặn link nội bộ cùng origin, bỏ qua modifier/target",
+  routerJs.includes("isInternalLink") && routerJs.includes("e.metaKey") && routerJs.includes('a.target')
+);
+check(
+  "router.js: fetch lỗi thì fallback location.href (không để user kẹt)",
+  routerJs.includes("location.href = url")
+);
+check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && routerJs.includes("mouseover"));
+/* app.js phải phơi reboot để router gọi lại render sau mỗi lần đổi <main>. */
+check("app.js: phơi DreamLandUI.reboot cho router", appJs.includes("reboot: reboot") && appJs.includes("function reboot()"));
+/* Trang chính sách không được tải catalog 20 KB không dùng tới. */
+check(
+  "app.js: trang chính sách dùng loadShell (không tải catalog.json)",
+  appJs.includes("function loadShell()") && appJs.includes('page === "policy" ? loadShell : loadData')
+);
+
 /* Asset phải được trỏ KHÔNG kèm tham số ?v= (đã bỏ chống cache bằng query
    string — CDN trả Cache-Control + ETag nên trình duyệt tự revalidate).
    Kiểm mỗi trang có đúng 1 link style.css và 1 script app.js, không query. */
@@ -248,6 +273,14 @@ for (const f of htmlFiles) {
   check("asset: " + rel + " trỏ style.css đúng 1 lần, không kèm query", cssTags.length === 1 && cssTags[0] === 'href="assets/css/style.css"', cssTags.join(", "));
   check("asset: " + rel + " trỏ app.js đúng 1 lần, không kèm query", jsTags.length === 1 && jsTags[0] === 'src="assets/js/app.js"', jsTags.join(", "));
   check("asset: " + rel + " không còn tham số ?v= nào", !src.includes("?v="));
+  /* Router client (Phase 2): mọi trang phải nạp router.js SAU app.js —
+     router cần DreamLandUI.reboot() đã tồn tại. */
+  const routerTag = src.indexOf('src="assets/js/router.js"');
+  const appTag = src.indexOf('src="assets/js/app.js"');
+  check(
+    "router: " + rel + " nạp router.js sau app.js",
+    routerTag !== -1 && appTag !== -1 && routerTag > appTag
+  );
 }
 check("CSS có màu nhấn đỏ nâu Điệp Xuân #A93C11 + tông sáng cho nền tối", css.includes("--rust: #A93C11") && css.includes("--rust-light: #E86A3C"));
 check("CSS chữ ĐIỆP XUÂN dùng tông sáng trên nền navy", css.includes(".brand-lockup em") && css.includes("color: var(--rust-light)"));
@@ -858,10 +891,12 @@ function expectedInCategory(catId) {
 
   const sm = readFileSync(join(root, "sitemap.xml"), "utf8");
   const smUrls = (sm.match(/<loc>/g) || []).length;
-  /* build.mjs sinh 10 trang tĩnh + 1 URL cho mỗi danh mục + 1 cho mỗi SP.
-     Suy ra từ dữ liệu để sitemap cập nhật theo catalog mà không phải sửa check. */
-  const expectedUrls = 10 + categories.length + products.length;
-  check("sitemap.xml: " + expectedUrls + " URL (10 tĩnh + " + categories.length + " danh mục + " + products.length + " SP)", smUrls === expectedUrls, "đếm được " + smUrls);
+  /* build.mjs sinh 11 trang tĩnh (gồm /danh-muc/ = trang Tất cả sản phẩm)
+     + 1 URL cho mỗi danh mục + 1 cho mỗi SP. Suy ra từ dữ liệu để sitemap
+     cập nhật theo catalog mà không phải sửa check mỗi lần sync. */
+  const expectedUrls = 11 + categories.length + products.length;
+  check("sitemap.xml: " + expectedUrls + " URL (11 tĩnh + " + categories.length + " danh mục + " + products.length + " SP)", smUrls === expectedUrls, "đếm được " + smUrls);
+  check("sitemap.xml: có /danh-muc/ (trang Tất cả sản phẩm)", sm.includes("<loc>https://dreamlandvn.com/danh-muc/</loc>"));
   check("sitemap.xml: có trang chủ + SP + danh mục dạng path (/san-pham/<id>/, /danh-muc/<id>/)", sm.includes("<loc>https://dreamlandvn.com/</loc>") && sm.includes("/san-pham/tp-12/</loc>") && sm.includes("/danh-muc/chan/</loc>"));
   check("sitemap.xml: không có URL rỗng/undefined, không còn ?sku=/?cat= cũ", !sm.includes("undefined") && !sm.includes("?sku=") && !sm.includes("?cat="));
   /* robots.txt: PHẢI cho crawl /assets/. Toàn bộ nội dung sản phẩm do
@@ -970,7 +1005,7 @@ function expectedInCategory(catId) {
       preOk = false;
       preOut = String(e.stdout || "") + String(e.stderr || "");
     }
-    check("prerender: 644 trang đồng bộ với products.json (prerender --check)", preOk, preOk ? "" : preOut.trim().slice(0, 400));
+    check("prerender: 645 trang đồng bộ với products.json (prerender --check)", preOk, preOk ? "" : preOut.trim().slice(0, 400));
 
     const pDir = join(root, "san-pham", "chan-long-chon", "index.html");
     check("prerender: tồn tại /san-pham/<id>/index.html", existsSync(pDir));
@@ -1014,6 +1049,16 @@ function expectedInCategory(catId) {
     };
     check("prerender: đủ 516 thư mục sản phẩm", countIdx("san-pham") === 516, String(countIdx("san-pham")));
     check("prerender: đủ 128 thư mục danh mục", countIdx("danh-muc") === 128, String(countIdx("danh-muc")));
+    /* /danh-muc/ là URL "Xem tất cả sản phẩm" — thiếu index.html thì
+       GitHub Pages trả 404 cho đúng trang quan trọng nhất của danh mục. */
+    check("prerender: có /danh-muc/index.html (trang Tất cả sản phẩm)", existsSync(join(root, "danh-muc", "index.html")));
+    const allHtml = existsSync(join(root, "danh-muc", "index.html")) ? readFileSync(join(root, "danh-muc", "index.html"), "utf8") : "";
+    check(
+      "prerender: /danh-muc/ có canonical riêng + thẻ sản phẩm + h1",
+      allHtml.includes('rel="canonical" href="https://dreamlandvn.com/danh-muc/"') &&
+        (allHtml.match(/<article class="card">/g) || []).length > 0 &&
+        allHtml.includes("<h1")
+    );
 
     /* Mọi trang sinh ra phải có <base href="/"> — thiếu là mất CSS ở URL sâu. */
     const sampleDirs = ["san-pham/chan-long-chon", "danh-muc/dem", "san-pham/tp-12", "danh-muc/chan"];

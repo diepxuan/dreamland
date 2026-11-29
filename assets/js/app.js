@@ -88,8 +88,21 @@
       return r.json();
     });
   }
-  function loadData() {
+  /* Trang chủ + danh mục + chi tiết cần catalog (danh sách SP).
+     Trang chính sách KHÔNG cần catalog — chỉ cần site.json (hotline,
+     địa chỉ) + categories.json (menu header). Trước đây policy vẫn gọi
+     loadData() nên tải thừa 20 KB gzip cho ~4 KB nội dung; giờ tách
+     loadShell() riêng. */
+  function loadShell() {
     if (cache) return Promise.resolve(cache);
+    return Promise.all([fetchJSON("site.json"), fetchJSON("categories.json")]).then(function (res) {
+      var cats = res[1].categories || res[1];
+      cache = { products: [], site: res[0], categories: cats };
+      return cache;
+    });
+  }
+  function loadData() {
+    if (cache && cache.products.length) return Promise.resolve(cache);
     return Promise.all([
       fetchJSON("catalog.json"),
       fetchJSON("site.json"),
@@ -1403,18 +1416,50 @@
   }
 
   /* ---------- khởi động ---------- */
+  /* bootPage() tách riêng để router (Phase 2) gọi lại được sau mỗi lần
+     chuyển trang mà không reload. */
+  function bootPage(data, page) {
+    bindSite(data.site);
+    renderNavMenu(data.categories);
+    if (page === "home") initHome(data);
+    else if (page === "category") initCategory(data);
+    else if (page === "detail") initDetail(data);
+  }
   function init() {
     var page = document.body ? document.body.getAttribute("data-page") : null;
     setNavActive(page);
     bindNavMenu();
     mountContactFab();
-    loadData()
+    /* Trang chính sách: HTML đã đủ nội dung, chỉ cần shell (site + menu)
+       — không tải catalog 20 KB không dùng tới. */
+    var loader = page === "policy" ? loadShell : loadData;
+    loader()
       .then(function (data) {
-        bindSite(data.site);
-        renderNavMenu(data.categories);
-        if (page === "home") initHome(data);
-        else if (page === "category") initCategory(data);
-        else if (page === "detail") initDetail(data);
+        bootPage(data, page);
+      })
+      .catch(function (err) {
+        var el = document.getElementById("load-error");
+        if (el) {
+          el.style.display = "block";
+          el.textContent = "Không tải được dữ liệu sản phẩm. Vui lòng thử tải lại trang hoặc nhắn Zalo cho showroom.";
+        }
+        if (window.console) console.error(err);
+      });
+  }
+  /* Router gọi lại sau mỗi lần hoán đổi <main>: body[data-page] đã được
+     router cập nhật, cache dữ liệu còn nguyên (cache var ở trên) nên không
+     fetch lại lần 2. */
+  function reboot() {
+    var page = document.body ? document.body.getAttribute("data-page") : null;
+    setNavActive(page);
+    bindNavMenu();
+    mountContactFab();
+    var loader = page === "policy" ? loadShell : loadData;
+    loader()
+      .then(function (data) {
+        /* Hoán đổi <main> làm mất listener gắn vào phần tử cũ; bindNavMenu
+           ở trên đã gắn lại cho các phần tử mới (header có thể bị thay). */
+        bootPage(data, page);
       })
       .catch(function (err) {
         var el = document.getElementById("load-error");
@@ -1434,6 +1479,10 @@
   /* API phục vụ kiểm thử (không dùng trong giao diện). */
   window.DreamLandUI = {
     cleanDescription: cleanDescription,
+    reboot: reboot,
+    bootPage: bootPage,
+    loadData: loadData,
+    loadShell: loadShell,
     norm: norm,
     vnd: vnd,
     priceText: priceText,

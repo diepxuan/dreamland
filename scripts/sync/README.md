@@ -62,7 +62,7 @@ chờ lần trước xong).
 
 Thứ tự các bước: scrape → images → validate (+ safety gate) →
 **build** (`scripts/build.mjs`: catalog.json + product/*.json + sitemap.xml) →
-**prerender** (`scripts/prerender.mjs`: 644 trang HTML tĩnh) → diff →
+**prerender** (`scripts/prerender.mjs`: 645 trang HTML tĩnh) → diff →
 dọn file trung gian (`products.full.jsonl`, `discovery.json`,
 `run-stats.json`, `sync-diff.json`) → mở PR.
 
@@ -76,6 +76,23 @@ dọn file trung gian (`products.full.jsonl`, `discovery.json`,
 > Dấu `/` cuối URL là **bắt buộc**: GitHub Pages chỉ phục vụ thư mục qua
 > `<dir>/index.html` khi URL có `/`; thiếu `/` thì Pages trả 301 rồi 404.
 > `check.mjs` gọi `prerender.mjs --check` nên trang lệch dữ liệu là CI đỏ.
+
+## Router client (assets/js/router.js)
+
+Chuyển trang nội bộ **không reload**: click link → fetch HTML đích → chỉ
+hoán đổi `<main>`, cập nhật `<title>`/meta/canonical → `pushState`. Giữ vị
+trí cuộn khi Back/Forward. Prefetch khi hover/focus.
+
+Nguyên tắc: **progressive enhancement** — mọi `<a href>` vẫn là link thật,
+router chỉ tăng tốc. JS lỗi hoặc tắt JS thì site chạy như MPA bình thường.
+Fetch lỗi → `location.href = url` để user không bị kẹt.
+
+`app.js` phơi `DreamLandUI.reboot()` để router gọi lại render sau mỗi lần
+đổi `<main>`; dữ liệu đã cache trong bộ nhớ nên không fetch lại.
+
+Trang chính sách dùng `loadShell()` (chỉ `site.json` + `categories.json`)
+thay vì `loadData()` — trước đây tải thừa 20 KB gzip `catalog.json` cho
+~4 KB nội dung.
 
 > Vì sao 4 lần/năm: catalog nguồn đổi rất ít (lần sync 28/11 chỉ lệch 3
 > file metadata, 0 SP thêm/gỡ), còn mỗi lần quét toàn bộ tốn ~30 phút cào

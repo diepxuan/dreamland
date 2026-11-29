@@ -347,8 +347,61 @@ async function buildCategoryPage(cat) {
   return { path, html };
 }
 
+/* ---------- trang "Tất cả sản phẩm" tại /danh-muc/ ---------- */
+/* /danh-muc/
+   là URL tự nhiên người dùng gõ và cũng là đích của nút "Xem tất cả sản
+   phẩm", nhưng 128 trang prerender chỉ phủ /danh-muc/<id>/. Thiếu trang
+   này thì GitHub Pages trả 404 cho /danh-muc/ (đã kiểm: thư mục không có
+   index.html → 301 rồi 404). */
+async function buildAllProductsPage() {
+  const path = "/danh-muc/";
+  const { byId, head } = renderPage({ page: "category", path, search: "", template: TEMPLATE_CATEGORY });
+  await sleep(30);
+
+  let html = TEMPLATE_CATEGORY;
+  const gridHtml = byId["product-grid"].innerHTML;
+  const cards = gridHtml.match(/<article class="card">[\s\S]*?<\/article>/g) || [];
+  const kept = cards.slice(0, CATEGORY_CARDS).join("\n");
+
+  html = replaceText(html, "page-title", "Tất cả sản phẩm");
+  html = replaceInner(html, "breadcrumb-cat", byId["breadcrumb-cat"].innerHTML);
+  html = replaceInner(html, "product-grid", kept);
+  html = replaceInner(
+    html,
+    "result-count",
+    "Hiển thị " + Math.min(cards.length, CATEGORY_CARDS) + " / " + cards.length +
+      " sản phẩm — cuộn xuống để xem tiếp, hoặc dùng bộ lọc bên trên."
+  );
+  html = replaceText(
+    html,
+    "page-lead",
+    "Đầy đủ " + cards.length + " mẫu, giá niêm yết theo hãng. Bấm vào ảnh hoặc tên " +
+      "sản phẩm để xem chi tiết và bảng giá theo kích thước. Sản phẩm hết hàng vẫn " +
+      "hiển thị kèm nhãn “Hết hàng”."
+  );
+
+  const canonical = SITE_ORIGIN + path;
+  const desc =
+    "Xem toàn bộ " + cards.length + " mẫu DreamLand chính hãng theo danh mục: Bộ sưu tập, " +
+    "Chăn, Đệm, Ruột gối, Ruột chăn, Phụ kiện — giá niêm yết theo hãng, nhắn Zalo đặt hàng " +
+    "tại showroom Đồng Hới.";
+  html = setHead(html, {
+    title: "Tất cả sản phẩm | DreamLand Điệp Xuân",
+    description: desc,
+    canonical,
+    ogImage: SITE_ORIGIN + "/assets/img/og-dreamlandvn.png",
+    ogType: "website",
+    extraHead: jsonLdFromHead(head).map((j) => '<script type="application/ld+json">' + j + "</script>").join("\n")
+  });
+  return { path, html };
+}
+
 /* ---------- chạy ---------- */
 const outputs = new Map();
+{
+  const { path, html } = await buildAllProductsPage();
+  outputs.set(join(root, path, "index.html"), html);
+}
 for (const cat of categories) {
   const { path, html } = await buildCategoryPage(cat);
   outputs.set(join(root, path, "index.html"), html);
@@ -386,6 +439,7 @@ for (const [path, html] of outputs) {
   bytes += Buffer.byteLength(html);
 }
 console.log("Đã sinh " + outputs.size + " trang prerender:");
+console.log("  /danh-muc/                 1 trang (tất cả sản phẩm)");
 console.log("  /danh-muc/<id>/index.html   " + categories.length + " trang");
 console.log("  /san-pham/<id>/index.html   " + products.length + " trang");
 console.log("  tổng " + (bytes / 1024 / 1024).toFixed(1) + " MB");
