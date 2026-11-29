@@ -224,10 +224,29 @@ function jsonLdFromHead(head) {
     if (el.tagName !== "SCRIPT") continue;
     const type = el.type || (el._attrs && el._attrs.type);
     if (type === "application/ld+json") {
-      out.push(el.textContent || el._innerHTML || "");
+      /* Giữ id: app.js tạo JSON-LD động với id="ld-product" /
+         "ld-breadcrumb" và upsertJsonLd() tìm lại theo id. Nếu prerender
+         ghi ra KHÔNG kèm id thì lúc hydrate app.js không tìm thấy, tạo thêm
+         thẻ thứ hai → mỗi trang có 2 Product + 2 BreadcrumbList mâu thuẫn.
+         (Đo thực tế trước khi sửa: đúng 2 bản mỗi loại.) */
+      out.push({
+        id: el.id || (el._attrs && el._attrs.id) || "",
+        json: el.textContent || el._innerHTML || "",
+      });
     }
   }
   return out;
+}
+
+/* Sinh các thẻ <script type="application/ld+json"> giữ nguyên id (xem
+   jsonLdFromHead) — để lúc hydrate app.js upsertJsonLd() cập nhật đúng thẻ
+   thay vì tạo bản trùng. */
+function jsonLdBlocks(head) {
+  return jsonLdFromHead(head)
+    .map(({ id, json }) =>
+      '<script type="application/ld+json"' + (id ? ' id="' + id + '"' : "") + ">" + json + "</script>"
+    )
+    .join("\n");
 }
 
 /* ---------- mô tả meta ---------- */
@@ -271,7 +290,7 @@ async function buildProductPage(p) {
     canonical,
     ogImage,
     ogType: "product",
-    extraHead: jsonLdFromHead(head).map((j) => '<script type="application/ld+json">' + j + "</script>").join("\n")
+    extraHead: jsonLdBlocks(head)
   });
   return { path, html };
 }
@@ -342,7 +361,7 @@ async function buildCategoryPage(cat) {
     canonical,
     ogImage: SITE_ORIGIN + "/assets/img/og-dreamlandvn.png",
     ogType: "website",
-    extraHead: jsonLdFromHead(head).map((j) => '<script type="application/ld+json">' + j + "</script>").join("\n")
+    extraHead: jsonLdBlocks(head)
   });
   return { path, html };
 }
@@ -391,7 +410,7 @@ async function buildAllProductsPage() {
     canonical,
     ogImage: SITE_ORIGIN + "/assets/img/og-dreamlandvn.png",
     ogType: "website",
-    extraHead: jsonLdFromHead(head).map((j) => '<script type="application/ld+json">' + j + "</script>").join("\n")
+    extraHead: jsonLdBlocks(head)
   });
   return { path, html };
 }

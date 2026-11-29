@@ -586,7 +586,15 @@
       else prod.classList.remove("active");
     }
   }
+  /* Router gọi lại sau MỖI lần chuyển trang, nhưng header không nằm trong
+     <main> nên không bị thay — gắn listener lại sẽ khiến chúng tích luỹ
+     (đo thực tế: 5 lần điều hướng → 6 listener click trên link "Sản phẩm").
+     Cờ này bảo đảm bindNavMenu chỉ chạy một lần cho toàn bộ vòng đời trang.
+     Nếu sau này header được render lại động thì phải reset cờ này. */
+  var navBound = false;
   function bindNavMenu() {
+    if (navBound) return;
+    navBound = true;
     var link = document.querySelector('[data-nav="products"]');
     var drop = document.querySelector(".nav-drop");
     if (link && drop) {

@@ -58,22 +58,26 @@
   /* Cập nhật <title> + toàn bộ meta/link SEO từ trang đích để Back/Forward
      và chia sẻ link luôn đúng. Bỏ qua thẻ do app.js tự sinh (có id) vì
      bootPage sẽ dựng lại theo dữ liệu thật. */
+  /* Thẻ do router/app.js quản lý. Mỗi lần chuyển trang phải XOÁ HẾT rồi
+     thêm lại — không xoá hết thì thẻ của trang cũ và trang mới cùng tồn tại
+     (đo thực tế: 6 lần điều hướng → 16 thẻ JSON-LD, Google đọc được nhiều
+     Product/BreadcrumbList mâu thuẫn trong cùng một trang).
+     Lưu ý: JSON-LD TĨNH (từ template, không có id) cũng phải xoá; trước
+     đây selector chỉ nhắm [id] nên chúng tích luỹ. */
+  var MANAGED_SEL =
+    'head meta[property^="og:"], head meta[name^="twitter:"], head meta[name="description"], ' +
+    'head link[rel="canonical"], head script[type="application/ld+json"]';
   function applyHead(page) {
     document.title = page.title;
-    /* Xoá meta/link cũ (trừ những thẻ app.js quản lý: canonical, og:*,
-       twitter:*, description, và JSON-LD động). */
-    var managed = document.querySelectorAll(
-      'head meta[property^="og:"], head meta[name^="twitter:"], head meta[name="description"], head link[rel="canonical"], head script[type="application/ld+json"][id]'
-    );
-    managed.forEach(function (el) {
-      if (el.id) return;      /* JSON-LD động: để app.js cập nhật */
+    /* Xoá TẤT CẢ thẻ quản lý (kể cả JSON-LD động do app.js tạo — app.js sẽ
+       dựng lại đúng theo trang mới qua reboot()). */
+    Array.prototype.slice.call(document.querySelectorAll(MANAGED_SEL)).forEach(function (el) {
       el.remove();
     });
-    /* Thêm lại từ trang đích. */
-    var src = page.doc.querySelectorAll(
-      'head meta[property^="og:"], head meta[name^="twitter:"], head meta[name="description"], head link[rel="canonical"], head script[type="application/ld+json"]:not([id])'
-    );
+    /* Thêm lại từ trang đích: meta/link + JSON-LD tĩnh (không id). */
+    var src = page.doc.querySelectorAll(MANAGED_SEL);
     src.forEach(function (el) {
+      if (el.id) return;      /* bản động trong HTML đích: bỏ, app.js tự dựng */
       document.head.appendChild(el.cloneNode(true));
     });
   }

@@ -253,6 +253,17 @@ check(
   routerJs.includes("location.href = url")
 );
 check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && routerJs.includes("mouseover"));
+/* Chống rò rỉ listener: router gọi lại bootPage sau mỗi lần chuyển trang,
+   nên mọi hàm bind phải idempotent. Đo thực tế trước khi sửa: 5 lần điều
+   hướng → 6 listener click trên link "Sản phẩm". */
+check("app.js: bindNavMenu idempotent (không rò rỉ listener khi SPA nav)", appJs.includes("var navBound = false") && /if \(navBound\) return;/.test(appJs));
+/* Chống trùng thẻ head: applyHead phải xoá TẤT CẢ thẻ quản lý (kể cả
+   JSON-LD tĩnh không id) trước khi thêm lại. Đo thực tế: 6 lần điều hướng
+   → 16 thẻ JSON-LD. */
+check(
+  "router.js: applyHead xoá hết thẻ quản lý rồi mới thêm (không tích luỹ JSON-LD)",
+  routerJs.includes("MANAGED_SEL") && /querySelectorAll\(MANAGED_SEL\)[\s\S]{0,400}remove\(\)/.test(routerJs)
+);
 /* Chuẩn hoá URL cũ → URL path (redirect phía client). */
 check(
   "router.js: chuẩn hoá ?sku= → /san-pham/<id>/ và ?cat= → /danh-muc/<id>/",
@@ -1085,6 +1096,12 @@ function expectedInCategory(catId) {
         const f = join(root, d, "index.html");
         return existsSync(f) && readFileSync(f, "utf8").includes('<base href="/">');
       })
+    );
+    /* JSON-LD động phải có id để app.js upsertJsonLd() cập nhật đúng thẻ;
+       thiếu id → lúc hydrate app.js tạo bản thứ hai (2 Product mâu thuẫn). */
+    check(
+      "prerender: JSON-LD động có id (ld-product / ld-breadcrumb) để không trùng khi hydrate",
+      pHtml.includes('id="ld-product"') && pHtml.includes('id="ld-breadcrumb"')
     );
     check("prerender: canonical không còn dạng ?sku= / ?cat=", !/"canonical" href="[^"]*\?/.test(pHtml) && !/"canonical" href="[^"]*\?/.test(cHtml));
   }
