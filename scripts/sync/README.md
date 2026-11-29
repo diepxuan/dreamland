@@ -23,7 +23,7 @@ dạng bare array (516 SP) và cập nhật `data/sync-state.json` trong cùng l
 # Quét tăng dần (mặc định): chỉ SP có modified đổi hoặc SP mới
 node scripts/sync/scrape-full.mjs
 
-# Quét toàn bộ (Chủ nhật / khi nghi ngờ dữ liệu lệch)
+# Quét toàn bộ (lịch quý / khi nghi ngờ dữ liệu lệch)
 node scripts/sync/scrape-full.mjs --full
 
 # Chạy lại từ checkpoint sau khi bị ngắt (dùng products.full.jsonl)
@@ -46,17 +46,36 @@ Yêu cầu: Node 18+, `ffmpeg` (có libwebp) cho `images.mjs`.
 
 ## Cách workflow chạy
 
-`.github/workflows/sync.yml` — hằng ngày **03:00 giờ Việt Nam**
-(cron `0 20 * * *` UTC), **Chủ nhật quét toàn bộ** (`--full`), các ngày
-khác quét tăng dần. Chạy tay: Actions → Sync catalog → Run workflow,
-tick `full_scan` nếu muốn quét toàn bộ. Mở PR bằng
-`peter-evans/create-pull-request@v6` trên nhánh cố định `sync/catalog`,
-**không auto-merge**. Timeout 240 phút, concurrency `catalog-sync`
-(`cancel-in-progress: false` — lần chạy sau chờ lần trước xong).
+`.github/workflows/sync.yml` — **4 lần/năm, 03:00 giờ Việt Nam ngày
+1/1, 1/4, 1/7, 1/10** (cron ghi theo UTC: 20:00 ngày 31/12, 31/3, 30/6,
+30/9). **Mỗi lần chạy theo lịch đều quét toàn bộ** (`--full`) để bắt mọi
+thay đổi trong quý, kể cả thay đổi mà `modified` bỏ sót. Đây là quyết
+định chốt ở PR #19 (28/11/2026), thay cho lịch "hằng ngày, Chủ nhật quét
+toàn bộ" trước đó.
+
+Chạy tay: Actions → Sync catalog → Run workflow. Chạy tay mặc định **quét
+tăng dần** (chỉ SP có `modified` đổi hoặc SP mới); tick `full_scan` nếu
+muốn quét toàn bộ. Mở PR bằng `peter-evans/create-pull-request@v6` trên
+nhánh cố định `sync/catalog`, **không auto-merge**. Timeout 240 phút,
+concurrency `catalog-sync` (`cancel-in-progress: false` — lần chạy sau
+chờ lần trước xong).
 
 Thứ tự các bước: scrape → images → validate (+ safety gate) → diff →
 dọn file trung gian (`products.full.jsonl`, `discovery.json`,
 `run-stats.json`, `sync-diff.json`) → mở PR.
+
+> Vì sao 4 lần/năm: catalog nguồn đổi rất ít (lần sync 28/11 chỉ lệch 3
+> file metadata, 0 SP thêm/gỡ), còn mỗi lần quét toàn bộ tốn ~30 phút cào
+> dữ liệu. Quét quý giữ chi phí thấp mà vẫn phủ hết thay đổi trong 3
+> tháng. Cần cập nhật gấp thì chạy tay bằng `workflow_dispatch`.
+
+### Kiểm tra giao diện (workflow riêng)
+
+`.github/workflows/check.yml` chạy `node scripts/check.mjs` trên **mọi PR
+và mọi push lên `main`** (632 kiểm tra: tĩnh + render thử bằng DOM shim).
+Đây là cổng chặn hồi quy giao diện — độc lập với sync, không cần
+`ffmpeg`, không gọi mạng. Workflow này chặn cả trường hợp bộ check bị
+rỗng (bug filter tìm file từng làm CI "xanh giả").
 
 ## Quy tắc tăng dần theo `date_modified`
 
@@ -74,7 +93,7 @@ Tín hiệu thay đổi là trường **`modified` của từng SP**, lấy từ
 - Chỉ SP có `modified` đổi **hoặc SP mới** mới được cào lại; SP còn lại
   dùng lại nguyên vẹn từ `data/products.json`.
 - SP cào lỗi giữ lại `modified` cũ để lần sau cào lại.
-- Chủ nhật hoặc `--full`: cào toàn bộ, bỏ qua map (lưới an toàn cho
+- Lịch quý hoặc `--full`: cào toàn bộ, bỏ qua map (lưới an toàn cho
   trường hợp sửa biến thể mà `modified` của SP cha không đổi).
 
 Lần chạy tăng dần khi không có gì đổi chỉ mất ~1 phút, ~14 API calls

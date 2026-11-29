@@ -5,7 +5,7 @@
 # Luồng chạy (thứ tự quan trọng):
 #   1. scrape-full.mjs — cập nhật dữ liệu từ dreamland.vn (Store API +
 #      WP REST API lấy modified). Mặc định chạy TĂNG DẦN (chỉ SP có
-#      modified đổi hoặc SP mới); Chủ nhật hoặc full_scan thì --full.
+#      modified đổi hoặc SP mới); chạy theo lịch quý hoặc full_scan thì --full.
 #   2. images.mjs — tải ảnh MỚI/THAY ĐỔI về assets/img/products/<id>/*.webp
 #      (thu nhỏ tối đa 1200px, WebP q70), song song với cập nhật dữ liệu
 #      (chạy sau scrape vì cần danh sách source_url mới nhất). Ảnh không
@@ -102,6 +102,13 @@ jobs:
 
       - name: Validate + safety gate
         run: node scripts/sync/validate.mjs data/products.json --manifest data/image-manifest.json --prev /tmp/products-prev.json
+
+      # Sinh lại file dẫn xuất cho giao diện (catalog.json + product/*.json +
+      # sitemap.xml) từ products.json MỚI, để PR luôn chứa dữ liệu đồng bộ.
+      # Không có bước này, khi SP thêm/bớt/đổi giá thì catalog.json và
+      # sitemap.xml sẽ lệch products.json và check.mjs sẽ chặn PR.
+      - name: Build file dẫn xuất (catalog.json + product/*.json + sitemap.xml)
+        run: node scripts/build.mjs
 
       - name: Diff vs trước đó
         run: node scripts/sync/diff.mjs /tmp/products-prev.json data/products.json data/sync-diff.json

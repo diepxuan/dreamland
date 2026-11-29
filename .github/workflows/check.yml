@@ -1,0 +1,71 @@
+# .github/workflows/check.yml — Cổng kiểm tra giao diện + dữ liệu cho dreamlandvn.com
+#
+# Chạy scripts/check.mjs (tĩnh + render thử bằng DOM shim) trên mọi PR và
+# mọi lần push lên main. Không cần trình duyệt, không cần cài dependency:
+# check.mjs chỉ dùng module lõi của Node.
+#
+# Vì sao cần: trước đây check.mjs chỉ chạy bằng tay. Hệ quả là assertion
+# lỗi thời (menu desktop, favicon, logo PNG→SVG) nằm trên main nhiều ngày
+# mà không ai biết. Tệ hơn, một bug trong filter tìm file khiến toàn bộ
+# khối kiểm tra tĩnh bị bỏ qua mà script vẫn báo PASS (xem comment đầu
+# khối "1. Kiểm tra tĩnh" trong check.mjs) — tức là "xanh giả".
+#
+# Lưu ý: KHÔNG đặt repo này vào thư mục có tên "data" khi chạy local cũng
+# không sao nữa (filter đã so khớp đường dẫn tương đối), nhưng nếu ai đó
+# chạy runner tự host có đường dẫn lạ thì bước "kiểm tra tĩnh có thật sự
+# chạy" bên dưới sẽ chặn ngay thay vì để CI xanh rỗng.
+name: Check site
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      # Chặn trường hợp check.mjs không thấy file nào (CI xanh rỗng).
+      # Ngưỡng 500 thấp hơn con số hiện tại (632) đủ xa để không phải sửa
+      # mỗi lần thêm/bớt vài check, nhưng vẫn bắt được việc rơi về 0.
+      - name: Kiểm tra tĩnh có thật sự chạy (không được rỗng)
+        run: |
+          OUT=$(node scripts/check.mjs 2>&1) && STATUS=0 || STATUS=$?
+          echo "$OUT"
+          PASSED=$(echo "$OUT" | grep -c '^PASS' || true)
+          echo "Số kiểm tra PASS: $PASSED"
+          if [ "$PASSED" -lt 500 ]; then
+            echo "::error::Chỉ có $PASSED kiểm tra chạy — nghi ngờ bộ check bị rỗng (xem filter tìm file trong scripts/check.mjs)."
+            exit 1
+          fi
+          exit "$STATUS"
+
+      - name: Tóm tắt kết quả
+        if: always()
+        run: |
+          {
+            echo "### Kiểm tra giao diện + dữ liệu"
+            echo ""
+            echo "Chạy \`node scripts/check.mjs\` — xem log bước trên để biết chi tiết từng mục."
+            echo ""
+            echo "- Kiểm tra tĩnh: không lộ dreamland.vn, link ngoài chỉ Zalo/bản đồ/tên miền mình, footer 8 link chính sách, asset trỏ đúng 1 lần không kèm \`?v=\`, logo/favicon SVG."
+            echo "- robots.txt KHÔNG chặn /assets/ (Googlebot cần app.js để render sản phẩm), 404.html neo đường dẫn bằng \`<base href=\"/\">\`."
+            echo "- Render thử bằng DOM shim: trang chủ, danh mục, chi tiết, biến thể, thư viện ảnh, fallback ảnh, tìm kiếm."
+            echo "- Dữ liệu: kiểm bất biến (id/slug duy nhất, category_ids tồn tại, trường bắt buộc) — KHÔNG khoá số tuyệt đối, để PR sync thêm/gỡ sản phẩm không bị đỏ oan."
+            echo "- File dẫn xuất: catalog.json + product/*.json + sitemap.xml đồng bộ products.json (build --check)."
+            echo "- SEO: OG/Twitter tĩnh 10 trang, canonical ĐỘNG theo SP/danh mục đang xem (setDetailMeta/setCategoryMeta), JSON-LD Organization/WebSite tĩnh + Product/Breadcrumb động, 404 noindex, robots.txt + sitemap.xml."
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -225,7 +225,7 @@ async function fetchProducts() {
 // `modified` từ WP REST API /wp/v2/product (công khai, không cần auth).
 // Sitemap product-sitemap.xml cũng có <lastmod> nhưng thiếu ~4 SP nên
 // không dùng làm tín hiệu chính. Lưu ý: `modified` đổi khi SP được lưu
-// trong admin (kèm biến thể của nó); quét toàn bộ Chủ nhật là lưới an toàn.
+// trong admin (kèm biến thể của nó); quét toàn bộ theo lịch quý là lưới an toàn.
 async function fetchModifiedMap() {
   const out = {};
   let page = 1;
@@ -874,7 +874,7 @@ async function main() {
       },
       product_modified: nextModified,
       merged_products: nextMerged,
-      note: 'product_modified: ngày giờ sửa cuối (modified) của từng SP trên nguồn, lấy từ WP REST API /wp/v2/product (Store API không trả date_modified). Sync tăng dần chỉ cào lại SP có modified đổi hoặc SP mới; Chủ nhật hoặc --full thì cào toàn bộ. Sitemap product-sitemap.xml có lastmod nhưng thiếu ~4 SP nên không dùng làm tín hiệu chính. merged_products.absorbed_media_source_urls là snapshot ảnh đã gộp — lần sau bỏ đúng các ảnh này rồi gộp lại ảnh mới của SP bị gộp.',
+      note: 'product_modified: ngày giờ sửa cuối (modified) của từng SP trên nguồn, lấy từ WP REST API /wp/v2/product (Store API không trả date_modified). Sync tăng dần chỉ cào lại SP có modified đổi hoặc SP mới; lịch quý hoặc --full thì cào toàn bộ. Sitemap product-sitemap.xml có lastmod nhưng thiếu ~4 SP nên không dùng làm tín hiệu chính. merged_products.absorbed_media_source_urls là snapshot ảnh đã gộp — lần sau bỏ đúng các ảnh này rồi gộp lại ảnh mới của SP bị gộp.',
     };
     mkdirSync(dirname(STATE_PATH), { recursive: true });
     writeFileSync(STATE_PATH, JSON.stringify(nextState, null, 2) + '\n');
