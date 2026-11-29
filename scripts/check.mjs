@@ -36,9 +36,20 @@ function walk(dir, out) {
    kiểm tra tĩnh bị bỏ qua mà script vẫn báo PASS — CI xanh trên một bộ
    check rỗng. */
 const relPath = (f) => f.slice(root.length + 1).split("\\").join("/");
+/* san-pham/ và danh-muc/ là 644 trang SINH TỰ ĐỘNG bởi scripts/prerender.mjs
+   — không kiểm tĩnh từng trang ở đây (sẽ nhân 644× các check template), mà
+   kiểm riêng bằng khối "Prerender" bên dưới. Kiểm tĩnh chỉ chạy trên 12 file
+   template gốc. */
+const GENERATED_DIRS = ["san-pham/", "danh-muc/"];
 const files = walk(root, []).filter((f) => {
   const rel = relPath(f);
-  return /\.(html|css|js)$/.test(rel) && !rel.startsWith("scripts/") && !rel.startsWith("data/") && !rel.startsWith("everon-ref/");
+  return (
+    /\.(html|css|js)$/.test(rel) &&
+    !rel.startsWith("scripts/") &&
+    !rel.startsWith("data/") &&
+    !rel.startsWith("everon-ref/") &&
+    !GENERATED_DIRS.some((d) => rel.startsWith(d))
+  );
 });
 if (files.length === 0) {
   console.error("LỖI: không tìm thấy file HTML/CSS/JS nào để kiểm tra — kiểm tra tĩnh sẽ rỗng, dừng ngay.");
@@ -441,7 +452,7 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
     const title = ((g.match(/nav-group-title"[^>]*>([^<]+)/) || [])[1] || "").trim();
     /* Đếm con trong div nav-group-links, trừ link "Xem tất cả <nhóm>". */
     const linksDiv = (g.match(/nav-group-links">([\s\S]*?)<\/div>/) || [])[1] || "";
-    const links = (linksDiv.match(/href="(\.\/)?danh-muc\.html\?cat=/g) || []).length;
+    const links = (linksDiv.match(/href="(\.\/)?danh-muc\/[^"\/]+\/"/g) || []).length;
     const root = roots.find((r) => labelOf(r) === title);
     return !!root && kidsOf(root.id).length === links - 1;
   });
@@ -457,15 +468,15 @@ const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "
       (navHtml.match(/class="nav-caret">▾<\/span>/g) || []).length === roots.length
   );
   check(
-    "menu: link con đúng dạng danh-muc.html?cat=",
-    (navHtml.match(/href="([^"]+)"/g) || []).every((h) => /^href="(\.\/)?danh-muc\.html\?cat=[^"]+"$/.test(h) || h === 'href="./danh-muc.html"')
+    "menu: link con đúng dạng /danh-muc/<id>/ (URL path cho prerender)",
+    (navHtml.match(/href="([^"]+)"/g) || []).every((h) => /^href="(\.\/)?danh-muc\/[^"\/]+\/"$/.test(h) || h === 'href="./danh-muc.html"')
   );
   const rcN = kidsOf("cac-loai-ruot-chan").length;
   const rgN = kidsOf("cac-loai-ruot-goi").length;
   check(
     "menu: nhãn gọn Ruột chăn / Ruột gối, link đúng nhóm",
-    navHtml.includes('href="./danh-muc.html?cat=cac-loai-ruot-chan" aria-expanded="false">Ruột chăn <span class="nav-count">(' + rcN + ")</span>") &&
-      navHtml.includes('href="./danh-muc.html?cat=cac-loai-ruot-goi" aria-expanded="false">Ruột gối <span class="nav-count">(' + rgN + ")</span>")
+    navHtml.includes('href="./danh-muc/cac-loai-ruot-chan/" aria-expanded="false">Ruột chăn <span class="nav-count">(' + rcN + ")</span>") &&
+      navHtml.includes('href="./danh-muc/cac-loai-ruot-goi/" aria-expanded="false">Ruột gối <span class="nav-count">(' + rgN + ")</span>")
   );
   check("menu: có link Xem tất cả sản phẩm", navHtml.includes('class="nav-all"') && navHtml.includes("Xem tất cả sản phẩm"));
   check("menu: nhóm Bộ sưu tập chia 3 cột (nav-group--wide)", navHtml.includes("nav-group--wide"));
@@ -851,8 +862,8 @@ function expectedInCategory(catId) {
      Suy ra từ dữ liệu để sitemap cập nhật theo catalog mà không phải sửa check. */
   const expectedUrls = 10 + categories.length + products.length;
   check("sitemap.xml: " + expectedUrls + " URL (10 tĩnh + " + categories.length + " danh mục + " + products.length + " SP)", smUrls === expectedUrls, "đếm được " + smUrls);
-  check("sitemap.xml: có trang chủ + SP + danh mục", sm.includes("<loc>https://dreamlandvn.com/</loc>") && sm.includes("/san-pham.html?sku=tp-12</loc>") && sm.includes("/danh-muc.html?cat=chan</loc>"));
-  check("sitemap.xml: không có URL rỗng/undefined", !sm.includes("undefined") && !sm.includes("/san-pham.html?sku=</loc>"));
+  check("sitemap.xml: có trang chủ + SP + danh mục dạng path (/san-pham/<id>/, /danh-muc/<id>/)", sm.includes("<loc>https://dreamlandvn.com/</loc>") && sm.includes("/san-pham/tp-12/</loc>") && sm.includes("/danh-muc/chan/</loc>"));
+  check("sitemap.xml: không có URL rỗng/undefined, không còn ?sku=/?cat= cũ", !sm.includes("undefined") && !sm.includes("?sku=") && !sm.includes("?cat="));
   /* robots.txt: PHẢI cho crawl /assets/. Toàn bộ nội dung sản phẩm do
      app.js dựng, và Googlebot chỉ render JS từ file được phép crawl —
      chặn /assets/ = trang rỗng trong kết quả tìm kiếm + mất ảnh sản phẩm. */
@@ -945,14 +956,86 @@ function expectedInCategory(catId) {
   try { pz = JSON.parse(byIdZero["ld-product"].textContent); } catch {}
   check("SEO động: SP giá 0 (Liên hệ) KHÔNG khai Offer.price", !!pz && pz.offers && pz.offers.price === undefined, pz && pz.offers && pz.offers.price !== undefined ? "price=" + pz.offers.price : "");
 
+  /* ---------- Prerender: 644 trang tĩnh cho Google ---------- */
+  /* Gate chính của Phase 1: trang chi tiết / danh mục phải có HTML THẬT
+     (không phụ thuộc JS). Trước khi prerender, Googlebot thấy trang rỗng
+     với 0/516 sản phẩm. */
+  {
+    const { execFileSync } = await import("node:child_process");
+    let preOk = true;
+    let preOut = "";
+    try {
+      preOut = execFileSync("node", [join(root, "scripts/prerender.mjs"), "--check"], { encoding: "utf8", timeout: 180000 });
+    } catch (e) {
+      preOk = false;
+      preOut = String(e.stdout || "") + String(e.stderr || "");
+    }
+    check("prerender: 644 trang đồng bộ với products.json (prerender --check)", preOk, preOk ? "" : preOut.trim().slice(0, 400));
+
+    const pDir = join(root, "san-pham", "chan-long-chon", "index.html");
+    check("prerender: tồn tại /san-pham/<id>/index.html", existsSync(pDir));
+    const pHtml = existsSync(pDir) ? readFileSync(pDir, "utf8") : "";
+    check(
+      "prerender: trang SP có nội dung THẬT cho crawler (h1 + giá + JSON-LD Product)",
+      pHtml.includes("<h1>Chăn Lông Chồn</h1>") &&
+        pHtml.includes("4.260.000đ") &&
+        pHtml.includes('"@type":"Product"') &&
+        pHtml.includes('"price":4260000')
+    );
+    check(
+      "prerender: trang SP có canonical + breadcrumb + meta description riêng",
+      pHtml.includes('rel="canonical" href="https://dreamlandvn.com/san-pham/chan-long-chon/"') &&
+        pHtml.includes('"@type":"BreadcrumbList"') &&
+        /<meta name="description" content="[^"]*Chăn Lông Chồn[^"]*"/.test(pHtml)
+    );
+
+    const cDir = join(root, "danh-muc", "dem", "index.html");
+    const cHtml = existsSync(cDir) ? readFileSync(cDir, "utf8") : "";
+    const cCards = (cHtml.match(/<article class="card">/g) || []).length;
+    check("prerender: tồn tại /danh-muc/<id>/index.html", existsSync(cDir));
+    check(
+      "prerender: trang danh mục có canonical + h1 + đủ 19 thẻ (Đệm)",
+      cHtml.includes('rel="canonical" href="https://dreamlandvn.com/danh-muc/dem/"') &&
+        cHtml.includes("<h1") &&
+        cCards === 19,
+      "số card: " + cCards
+    );
+    /* Danh mục lớn phải bị cắt để trang không phình (326 × 690B = 221 KB). */
+    const bigPath = join(root, "danh-muc", "bo-suu-tap", "index.html");
+    const bigHtml = existsSync(bigPath) ? readFileSync(bigPath, "utf8") : "";
+    const bigCards = (bigHtml.match(/<article class="card">/g) || []).length;
+    check("prerender: danh mục lớn (326 SP) bị cắt còn ≤48 thẻ để trang nhẹ", bigCards > 0 && bigCards <= 48, "số card: " + bigCards);
+    check("prerender: trang danh mục ghi rõ đã cắt bao nhiêu", /Hiển thị \d+ \/ \d+ sản phẩm/.test(bigHtml));
+
+    const countIdx = (dir) => {
+      const d = join(root, dir);
+      if (!existsSync(d)) return 0;
+      return readdirSync(d).filter((x) => existsSync(join(d, x, "index.html"))).length;
+    };
+    check("prerender: đủ 516 thư mục sản phẩm", countIdx("san-pham") === 516, String(countIdx("san-pham")));
+    check("prerender: đủ 128 thư mục danh mục", countIdx("danh-muc") === 128, String(countIdx("danh-muc")));
+
+    /* Mọi trang sinh ra phải có <base href="/"> — thiếu là mất CSS ở URL sâu. */
+    const sampleDirs = ["san-pham/chan-long-chon", "danh-muc/dem", "san-pham/tp-12", "danh-muc/chan"];
+    check(
+      "prerender: trang có <base href=\"/\"> (không mất CSS ở URL nhiều cấp)",
+      sampleDirs.every((d) => {
+        const f = join(root, d, "index.html");
+        return existsSync(f) && readFileSync(f, "utf8").includes('<base href="/">');
+      })
+    );
+    check("prerender: canonical không còn dạng ?sku= / ?cat=", !/"canonical" href="[^"]*\?/.test(pHtml) && !/"canonical" href="[^"]*\?/.test(cHtml));
+  }
+
+
   /* canonical + og của trang chi tiết phải theo ĐÚNG sản phẩm đang xem —
      đây là lý do san-pham.html không còn canonical tĩnh. */
   const { head: headDetail, byId: byIdDetail } = makeEnv({ page: "detail", search: "?sku=chan-long-chon" });
   await tick(300);
   const canon = headDetail.attr("link", "rel", "canonical");
   check(
-    "SEO động: canonical trang chi tiết trỏ đúng /san-pham.html?sku=chan-long-chon",
-    canon === "https://dreamlandvn.com/san-pham.html?sku=chan-long-chon",
+    "SEO động: canonical trang chi tiết trỏ đúng /san-pham/<id>/",
+    canon === "https://dreamlandvn.com/san-pham/chan-long-chon/",
     String(canon)
   );
   check(
@@ -1010,8 +1093,8 @@ function expectedInCategory(catId) {
   await tick(300);
   const canon = head.attr("link", "rel", "canonical");
   check(
-    "SEO động: canonical danh mục trỏ đúng /danh-muc.html?cat=chan",
-    canon === "https://dreamlandvn.com/danh-muc.html?cat=chan",
+    "SEO động: canonical danh mục trỏ đúng /danh-muc/<id>/",
+    canon === "https://dreamlandvn.com/danh-muc/chan/",
     String(canon)
   );
   check(

@@ -100,10 +100,10 @@ for (const [file, prio] of STATIC_PAGES) {
   urls.push({ loc, prio, changefreq: file === "index.html" ? "daily" : "monthly" });
 }
 for (const c of categories) {
-  urls.push({ loc: SITE_URL + "/danh-muc.html?cat=" + encodeURIComponent(c.id), prio: "0.7", changefreq: "weekly" });
+  urls.push({ loc: SITE_URL + "/danh-muc/" + encodeURIComponent(c.id) + "/", prio: "0.7", changefreq: "weekly" });
 }
 for (const p of products) {
-  urls.push({ loc: SITE_URL + "/san-pham.html?sku=" + encodeURIComponent(p.id), prio: "0.6", changefreq: "weekly" });
+  urls.push({ loc: SITE_URL + "/san-pham/" + encodeURIComponent(p.id) + "/", prio: "0.6", changefreq: "weekly" });
 }
 
 const sitemapText =
