@@ -1,15 +1,14 @@
 # .github/workflows/check.yml — Cổng kiểm tra giao diện + dữ liệu cho dreamlandvn.com
 #
-# Chạy scripts/check.mjs (519 kiểm tra tĩnh + render thử bằng DOM shim) trên
-# mọi PR và mọi lần push lên main. Không cần trình duyệt, không cần cài
-# dependency: check.mjs chỉ dùng module lõi của Node.
+# Chạy scripts/check.mjs (tĩnh + render thử bằng DOM shim) trên mọi PR và
+# mọi lần push lên main. Không cần trình duyệt, không cần cài dependency:
+# check.mjs chỉ dùng module lõi của Node.
 #
-# Vì sao cần: trước đây check.mjs chỉ chạy bằng tay. Hệ quả là 3 assertion
-# lỗi thời (menu desktop, favicon, logo PNG→SVG) và 8 trang chính sách kẹt
-# style.css?v=5 đã nằm trên main nhiều ngày mà không ai biết. Tệ hơn, một
-# bug trong filter tìm file khiến toàn bộ khối kiểm tra tĩnh bị bỏ qua mà
-# script vẫn báo PASS (xem comment đầu khối "1. Kiểm tra tĩnh" trong
-# check.mjs) — tức là "xanh giả".
+# Vì sao cần: trước đây check.mjs chỉ chạy bằng tay. Hệ quả là assertion
+# lỗi thời (menu desktop, favicon, logo PNG→SVG) nằm trên main nhiều ngày
+# mà không ai biết. Tệ hơn, một bug trong filter tìm file khiến toàn bộ
+# khối kiểm tra tĩnh bị bỏ qua mà script vẫn báo PASS (xem comment đầu
+# khối "1. Kiểm tra tĩnh" trong check.mjs) — tức là "xanh giả".
 #
 # Lưu ý: KHÔNG đặt repo này vào thư mục có tên "data" khi chạy local cũng
 # không sao nữa (filter đã so khớp đường dẫn tương đối), nhưng nếu ai đó
@@ -63,7 +62,7 @@ jobs:
             echo ""
             echo "Chạy \`node scripts/check.mjs\` — xem log bước trên để biết chi tiết từng mục."
             echo ""
-            echo "- Kiểm tra tĩnh: không lộ dreamland.vn, link ngoài chỉ Zalo/bản đồ, footer 8 link chính sách, asset \`?v=\` đồng nhất, logo/favicon SVG."
+            echo "- Kiểm tra tĩnh: không lộ dreamland.vn, link ngoài chỉ Zalo/bản đồ, footer 8 link chính sách, asset trỏ đúng 1 lần không kèm \`?v=\`, logo/favicon SVG."
             echo "- Render thử bằng DOM shim: trang chủ, danh mục, chi tiết, biến thể, thư viện ảnh, fallback ảnh, tìm kiếm."
             echo "- Dữ liệu: 516 SP / 4.785 biến thể / 1.246 ảnh / 128 danh mục / 71 SP giá 0."
           } >> "$GITHUB_STEP_SUMMARY"

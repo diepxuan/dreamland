@@ -193,10 +193,8 @@ for (const [file, title] of POLICY_PAGES) {
   check("chính sách: " + file + " có tiêu đề đúng", src.includes("<title>" + title + " | DreamLand Điệp Xuân</title>"));
   check("chính sách: " + file + " có breadcrumb về trang chủ", src.includes('<a href="index.html">Trang chủ</a>'));
   check("chính sách: " + file + " có khối Cần hỗ trợ (Zalo + Gọi)", src.includes("Cần hỗ trợ?") && src.includes("zalo.me/0911825151") && src.includes("zalo.me/0363089565") && src.includes("tel:0911825151") && src.includes("tel:0363089565"));
-  /* Không hardcode số phiên bản ở đây — chỉ cần trỏ style.css có tham số
-     chống cache. Việc MỌI trang dùng CÙNG một phiên bản được kiểm riêng
-     bên dưới, tránh phải sửa 2 chỗ mỗi lần bump (?v=). */
-  check("chính sách: " + file + " trỏ style.css có tham số chống cache", /assets\/css\/style\.css\?v=\d+/.test(src));
+  /* Việc trỏ style.css (không kèm ?v=) được kiểm chung cho MỌI file HTML
+     ở khối "asset" bên dưới — không lặp lại ở đây. */
   check("chính sách: " + file + " không nhắc thêm vào giỏ / thanh toán online", !/thêm vào giỏ/i.test(src) && !/thanh toán online/i.test(src));
   check("chính sách: " + file + " không có giá sale / Tiết kiệm", !/% giảm/i.test(src) && !/Tiết kiệm/i.test(src));
 }
@@ -224,33 +222,19 @@ const logoSvg = existsSync(join(root, "assets/img/logo-diep-xuan.svg")) ? readFi
 check("logo SVG dùng màu nâu metallic #A83C12 (thống nhất với favicon)", logoSvg.includes('fill="#A83C12"'));
 check("logo SVG trùng favicon (1 nguồn hình duy nhất)", logoSvg.length > 0 && logoSvg === favicon);
 
-/* Chống lệch phiên bản asset giữa các trang: từng có 8 trang chính sách kẹt
-   ở style.css?v=5 trong khi 3 trang chính đã lên ?v=6, khiến máy khách còn
-   cache CSS cũ (menu tablet hỏng) ở đúng các trang ít truy cập. Mọi trang
-   phải dùng CÙNG một phiên bản cho mỗi file asset, và phiên bản phải khớp
-   phiên bản trong comment đầu assets/css/style.css / assets/js/app.js. */
+/* Asset phải được trỏ KHÔNG kèm tham số ?v= (đã bỏ chống cache bằng query
+   string — CDN trả Cache-Control + ETag nên trình duyệt tự revalidate).
+   Kiểm mỗi trang có đúng 1 link style.css và 1 script app.js, không query. */
 const htmlFiles = files.filter((x) => x.endsWith(".html"));
-const cssVersions = new Set();
-const jsVersions = new Set();
 for (const f of htmlFiles) {
   const src = readFileSync(f, "utf8");
   const rel = f.replace(root + "/", "");
-  const mCss = src.match(/assets\/css\/style\.css\?v=(\d+)/);
-  const mJs = src.match(/assets\/js\/app\.js\?v=(\d+)/);
-  check("asset: " + rel + " có đúng 1 link style.css kèm ?v=", (src.match(/assets\/css\/style\.css/g) || []).length === 1 && !!mCss);
-  if (mCss) cssVersions.add(mCss[1]);
-  if (mJs) jsVersions.add(mJs[1]);
+  const cssTags = src.match(/href="assets\/css\/style\.css[^"]*"/g) || [];
+  const jsTags = src.match(/src="assets\/js\/app\.js[^"]*"/g) || [];
+  check("asset: " + rel + " trỏ style.css đúng 1 lần, không kèm query", cssTags.length === 1 && cssTags[0] === 'href="assets/css/style.css"', cssTags.join(", "));
+  check("asset: " + rel + " trỏ app.js đúng 1 lần, không kèm query", jsTags.length === 1 && jsTags[0] === 'src="assets/js/app.js"', jsTags.join(", "));
+  check("asset: " + rel + " không còn tham số ?v= nào", !src.includes("?v="));
 }
-check("asset: mọi trang dùng CÙNG một style.css?v (không trang nào kẹt bản cũ)", cssVersions.size === 1, cssVersions.size > 1 ? "các phiên bản: " + [...cssVersions].join(", ") : "");
-check("asset: mọi trang dùng CÙNG một app.js?v", jsVersions.size <= 1, [...jsVersions].join(", "));
-const cssVer = [...cssVersions][0];
-const jsVer = [...jsVersions][0];
-check("asset: ?v= trong HTML khớp comment ở đầu style.css", css.includes("style.css?v=" + cssVer), "HTML ?v=" + cssVer);
-check(
-  "asset: ?v= trong HTML khớp comment ở đầu app.js",
-  !jsVer || appJs.includes("app.js?v=" + jsVer),
-  "HTML ?v=" + jsVer
-);
 check("CSS có màu nhấn đỏ nâu Điệp Xuân #A93C11 + tông sáng cho nền tối", css.includes("--rust: #A93C11") && css.includes("--rust-light: #E86A3C"));
 check("CSS chữ ĐIỆP XUÂN dùng tông sáng trên nền navy", css.includes(".brand-lockup em") && css.includes("color: var(--rust-light)"));
 check("CSS giữ rule .brand > span:last-child ẩn tagline trên mobile (fix PR #7)", css.includes(".brand > span:last-child { display: none; }"));

@@ -2,9 +2,8 @@
    Phong cách kế thừa từ everon.site (11/2026), điều chỉnh cho DreamLand:
    logo chữ DREAMLAND + ĐIỆP XUÂN, ô tìm kiếm ở header, chip danh mục
    con, nút biến thể mờ khi tổ hợp không bán.
-   PHIÊN BẢN CHỐNG CACHE: style.css?v=6. Khi sửa file này phải tăng số ở
-   đây VÀ tăng đồng loạt ?v= trong cả 11 file HTML; scripts/check.mjs so
-   khớp hai bên nên lệch là báo lỗi. */
+   Không dùng ?v= chống cache: asset tự revalidate qua Cache-Control + ETag
+   của CDN, nên cứ sửa file là máy khách nhận bản mới. */
 :root {
   --ink: #1c2430;
   --muted: #5b6572;
