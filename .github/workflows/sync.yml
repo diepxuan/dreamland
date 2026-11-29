@@ -110,6 +110,12 @@ jobs:
       - name: Build file dẫn xuất (catalog.json + product/*.json + sitemap.xml)
         run: node scripts/build.mjs
 
+      # Sinh lại 644 trang HTML TĨNH cho Google (516 sản phẩm + 128 danh mục).
+      # Phải chạy SAU build.mjs (cần catalog.json mới) và TRƯỚC bước PR để
+      # trang prerender nằm trong cùng PR với dữ liệu sinh ra chúng.
+      - name: Prerender HTML tĩnh (/san-pham/<id>/, /danh-muc/<id>/)
+        run: node scripts/prerender.mjs
+
       - name: Diff vs trước đó
         run: node scripts/sync/diff.mjs /tmp/products-prev.json data/products.json data/sync-diff.json
 

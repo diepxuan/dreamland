@@ -60,9 +60,22 @@ nhánh cố định `sync/catalog`, **không auto-merge**. Timeout 240 phút,
 concurrency `catalog-sync` (`cancel-in-progress: false` — lần chạy sau
 chờ lần trước xong).
 
-Thứ tự các bước: scrape → images → validate (+ safety gate) → diff →
+Thứ tự các bước: scrape → images → validate (+ safety gate) →
+**build** (`scripts/build.mjs`: catalog.json + product/*.json + sitemap.xml) →
+**prerender** (`scripts/prerender.mjs`: 644 trang HTML tĩnh) → diff →
 dọn file trung gian (`products.full.jsonl`, `discovery.json`,
 `run-stats.json`, `sync-diff.json`) → mở PR.
+
+> **Vì sao có bước prerender:** trang chi tiết và danh mục là 1 file khuôn
+> dùng chung, toàn bộ nội dung do `app.js` dựng sau khi tải — Googlebot
+> không chạy JS sẽ thấy trang rỗng (0/516 sản phẩm). `prerender.mjs` dùng
+> chính `app.js` trong một DOM shim (cùng lớp shim mà `check.mjs` dùng để
+> test) để render sẵn HTML thật, ghi vào `/san-pham/<id>/index.html` và
+> `/danh-muc/<id>/index.html`. Không cần Puppeteer, không cần Chrome.
+>
+> Dấu `/` cuối URL là **bắt buộc**: GitHub Pages chỉ phục vụ thư mục qua
+> `<dir>/index.html` khi URL có `/`; thiếu `/` thì Pages trả 301 rồi 404.
+> `check.mjs` gọi `prerender.mjs --check` nên trang lệch dữ liệu là CI đỏ.
 
 > Vì sao 4 lần/năm: catalog nguồn đổi rất ít (lần sync 28/11 chỉ lệch 3
 > file metadata, 0 SP thêm/gỡ), còn mỗi lần quét toàn bộ tốn ~30 phút cào

@@ -112,11 +112,25 @@
   /* Khóa sản phẩm trên URL là id (slug) vì 72 sản phẩm không có SKU
      chuẩn; trang chi tiết chấp nhận cả id, sku và slug. */
   function productKey(p) { return p.id || p.slug || p.sku || ""; }
+  /* URL sản phẩm / danh mục dạng path (không query) để prerender được
+     HTML tĩnh cho từng trang — xem scripts/prerender.mjs. Dấu "/" cuối là
+     BẮT BUỘC: GitHub Pages chỉ phục vụ thư mục qua <dir>/index.html khi có
+     dấu "/" (đã kiểm: /data/product → 301, /data/product/ → 404 vì thiếu
+     index.html; nếu có index.html thì trả 200). Không có "/" thì Pages
+     trả 301 rồi 404, deep link chết. */
   function productUrl(p) {
-    return ROOT + "san-pham.html?sku=" + encodeURIComponent(productKey(p));
+    return ROOT + "san-pham/" + encodeURIComponent(productKey(p)) + "/";
   }
   function categoryUrl(catId) {
-    return ROOT + "danh-muc.html?cat=" + encodeURIComponent(catId);
+    return ROOT + "danh-muc/" + encodeURIComponent(catId) + "/";
+  }
+  /* Đọc id từ path dạng /san-pham/<id>/ hoặc /danh-muc/<id>/.
+     Trả "" nếu URL không khớp (khi đó dùng query ?sku=/?cat= như cũ). */
+  function pathSegment(prefix) {
+    var m = String(window.location.pathname || "").match(
+      new RegExp("/(?:" + prefix + ")/([^/]+)/?$")
+    );
+    return m ? decodeURIComponent(m[1]) : "";
   }
   function findProduct(products, key) {
     var k = String(key || "").toLowerCase();
@@ -793,7 +807,8 @@
     var products = data.products;
     var categories = data.categories;
     var params = new URLSearchParams(window.location.search);
-    var catId = (params.get("cat") || "").trim();
+    /* ?cat= (URL cũ) trước, sau đó /danh-muc/<id>/ (URL mới, prerender). */
+    var catId = (params.get("cat") || pathSegment("danh-muc") || "").trim();
     var qParam = (params.get("q") || "").trim();
     var cat = catId ? categoryById(categories, catId) : null;
     var isSearch = !!qParam && !cat;
@@ -900,7 +915,9 @@
      riêng chưa về), rồi tải bản đầy đủ data/product/<id>.json. */
   function initDetail(data) {
     var params = new URLSearchParams(window.location.search);
-    var key = (params.get("sku") || "").trim();
+    /* Ưu tiên query ?sku= (URL cũ + trang tĩnh san-pham.html); nếu không có
+       thì lấy id từ path /san-pham/<id>/ (URL mới, prerender). */
+    var key = (params.get("sku") || pathSegment("san-pham") || "").trim();
     var box = document.getElementById("product-detail");
     var notFound = document.getElementById("not-found");
     var light = findProduct(data.products, key);
