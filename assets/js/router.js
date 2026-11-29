@@ -136,6 +136,10 @@
      DreamLandUI.reboot(page) — xem app.js. */
   function reboot() {
     var ui = window.DreamLandUI;
+    /* Đóng drawer mobile + panel dropdown TRƯỚC khi render lại — nếu để
+       mở, trang mới bị drawer che và body.overflow="hidden" khoá cuộn
+       (đo thực tế: nav-open=true sau điều hướng). */
+    if (ui && ui.closeDrawerIfOpen) ui.closeDrawerIfOpen();
     if (ui && ui.reboot) ui.reboot();
   }
 
