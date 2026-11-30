@@ -17,6 +17,7 @@
 // Kiểm tra đồng bộ: check.mjs gọi `--check`, và workflow gọi build trước
 // khi mở PR, nên catalog.json không thể lệch products.json.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, rmSync, cpSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -107,11 +108,29 @@ for (const [file, prio] of STATIC_PAGES) {
   const loc = file === "index.html" ? SITE_URL + "/" : SITE_URL + "/" + file;
   urls.push({ loc, prio, changefreq: file === "index.html" ? "daily" : "monthly" });
 }
+/* Priority/changefreq phân tầng theo ĐỘ QUAN TRỌNG THẬT của trang:
+   - 0.9  danh mục GỐC (6 nhóm: Bộ sưu tập, Chăn, Đệm, Ruột chăn, Ruột gối,
+          Phụ kiện) — trang đích chính của điều hướng + có nhiều SP nhất.
+   - 0.8  danh mục còn lại (122 nhánh con).
+   - 0.6  sản phẩm — trang đích của tìm kiếm dài (long-tail), nhưng số lượng
+          lớn nên ưu tiên thấp hơn danh mục để Google dồn crawl vào nhóm.
+   Danh mục đổi khi có SP mới -> weekly; SP chỉ đổi khi sync (4 lần/năm) ->
+   monthly (trước đây để weekly, không đúng nhịp thay đổi thật). */
+const rootCatIds = new Set(categories.filter((c) => !c.parent_id).map((c) => c.id));
 for (const c of categories) {
-  urls.push({ loc: SITE_URL + "/danh-muc/" + encodeURIComponent(c.id) + "/", prio: "0.7", changefreq: "weekly" });
+  const isRoot = rootCatIds.has(c.id);
+  urls.push({
+    loc: SITE_URL + "/danh-muc/" + encodeURIComponent(c.id) + "/",
+    prio: isRoot ? "0.9" : "0.8",
+    changefreq: "weekly",
+  });
 }
 for (const p of products) {
-  urls.push({ loc: SITE_URL + "/san-pham/" + encodeURIComponent(p.id) + "/", prio: "0.6", changefreq: "weekly" });
+  urls.push({
+    loc: SITE_URL + "/san-pham/" + encodeURIComponent(p.id) + "/",
+    prio: "0.6",
+    changefreq: "monthly",
+  });
 }
 
 const sitemapText =
@@ -192,9 +211,76 @@ mkdirSync(join(DOCS, "data"), { recursive: true });
 for (const f of ["site.json", "categories.json"]) {
   cpSync(join(SRC, "data", f), join(DOCS, "data", f));
 }
-/* favicon + 12 trang HTML (dùng chung, prerender ghi đè phần chi tiết) */
+/* ---------- cache-bust theo content hash ----------
+   GitHub Pages + Cloudflare trả `Cache-Control: max-age=14400` (4 giờ). Không
+   có version trong URL thì deploy xong khách vẫn chạy JS/CSS cũ tới 4 giờ —
+   everon đã gặp đúng sự cố này (§9.2 TECHNICAL.md của họ).
+   Trước đây dreamland dùng `?v=6` VIẾT TAY → phải bump đồng loạt 11 file, dễ
+   lệch (đã từng lệch: 8 trang chính sách kẹt ?v=5). Nay tính hash từ NỘI DUNG
+   file → tự động, không thể lệch.
+   Hash 10 ký tự đầu của sha1, đủ để đổi khi nội dung đổi. */
+function contentHash(rel) {
+  const buf = readFileSync(join(SRC, rel));
+  return createHash("sha1").update(buf).digest("hex").slice(0, 10);
+}
+const VER = {
+  "assets/css/style.css": contentHash("assets/css/style.css"),
+  "assets/js/app.js": contentHash("assets/js/app.js"),
+  "assets/js/router.js": contentHash("assets/js/router.js"),
+  /* SVG logo: ít đổi, nhưng vẫn hash cho nhất quán (rẻ). */
+  "assets/img/logo-diep-xuan.svg": contentHash("assets/img/logo-diep-xuan.svg"),
+};
+
+/* ---------- template include (header/footer dùng chung) ----------
+   12 file HTML chỉ còn 2 marker `<!-- @include header|footer|footer404 -->`.
+   Nội dung thật nằm ở src/templates/layout.mjs — sửa 1 chỗ, 12 trang (và
+   645 trang prerender sau đó) đổi theo.
+   Trước đây header 1.603 B + footer 1.501 B copy-paste 12 lần; mỗi lần thêm
+   <base href="/"> hay đổi link footer phải chạy sed vòng lặp, dễ sót. */
+const layout = await import(
+  "file://" + join(SRC, "templates", "layout.mjs").replace(/\\/g, "/")
+);
+function applyIncludes(html) {
+  return html
+    .replace(/<!--\s*@include header\s*-->/g, layout.HEADER)
+    .replace(/<!--\s*@include footer404\s*-->/g, layout.FOOTER_404)
+    .replace(/<!--\s*@include footer\s*-->/g, layout.FOOTER);
+}
+
+/* Gắn ?v=<hash> vào mọi tham chiếu asset trong 1 file HTML.
+   Chỉ đụng 4 đường dẫn trong VER — không đụng ảnh sản phẩm (hàng nghìn file,
+   đổi tên thư mục khi sync; ảnh có ETag riêng và không đổi nội dung). */
+function versionAssets(html) {
+  let out = html;
+  for (const [rel, hash] of Object.entries(VER)) {
+    /* Dùng split/join thay regex: đường dẫn có `.` và `/`, escape regex thủ
+       công dễ sai. Cách này cũng idempotent vì luôn thay cả `?v=...` cũ. */
+    for (const attr of ["src", "href"]) {
+      const from = attr + '="' + rel;
+      let idx = out.indexOf(from);
+      while (idx !== -1) {
+        const end = out.indexOf('"', idx + from.length);
+        if (end === -1) break;
+        const after = out.slice(idx + from.length, end);
+        if (after === "" || after.startsWith("?v=")) {
+          out = out.slice(0, idx) + from + "?v=" + hash + out.slice(end);
+          idx = out.indexOf(from, idx + from.length + hash.length + 6);
+        } else {
+          idx = out.indexOf(from, idx + from.length);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/* favicon + 12 trang HTML — HTML đi qua versionAssets() để gắn ?v= */
 for (const f of readdirSync(SRC)) {
-  if (f.endsWith(".html") || f === "favicon.svg") cpSync(join(SRC, f), join(DOCS, f));
+  if (f.endsWith(".html")) {
+    writeFileSync(join(DOCS, f), versionAssets(applyIncludes(readFileSync(join(SRC, f), "utf8"))));
+  } else if (f === "favicon.svg") {
+    cpSync(join(SRC, f), join(DOCS, f));
+  }
 }
 /* CNAME: Pages đọc trong thư mục phục vụ (docs/), CNAME gốc ở root repo. */
 if (existsSync(join(root, "CNAME"))) cpSync(join(root, "CNAME"), join(DOCS, "CNAME"));

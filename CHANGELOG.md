@@ -7,6 +7,40 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 30/11/2026
 
+### #26 — Cache-bust content hash + template include + sitemap phân tầng
+Học từ PR #49 của everon (`TECHNICAL.md` §4.3, §9.2) sau khi đối chiếu 2 repo.
+
+**1. Cache-bust content hash** — rủi ro thật. Pages + Cloudflare trả
+`max-age=14400` (4 giờ); không version URL thì khách chạy JS/CSS cũ tới 4
+giờ sau deploy. everon đã gặp đúng sự cố này.
+
+- `build.mjs`: `contentHash()` sha1 10 ký tự từ nội dung file → `?v=<hash>`.
+- Lịch sử: `?v=6` viết tay gây lệch (8 trang kẹt `?v=5`); PR #20 bỏ hẳn
+  `?v=` — đúng một nửa. Nay hash tự động.
+- `prerender.mjs` đọc template từ **`docs/`** (đã versioned) thay vì `src/`
+  — nếu không, 645 trang thiếu `?v=`.
+
+**2. Template include** — gộp header (1.603 B) + footer (1.501 B) từ 12 file
+về `src/templates/layout.mjs`. 12 file chỉ còn `<!-- @include header -->`.
+`check.mjs` chặn copy-paste lại.
+
+**3. Sitemap phân tầng** — 1.0 chủ / 0.9 danh mục gốc / 0.8 nhánh con / 0.6
+SP. `changefreq` SP đổi `weekly` → `monthly` (đúng nhịp sync 4 lần/năm).
+
+**Bug thật phát hiện trong lúc làm:** nhiều link còn trỏ `danh-muc.html`
+(file khuôn rỗng) thay vì `danh-muc/` — trong header nav, `index.html` (nút
+"Xem tất cả" + JSON-LD `urlTemplate`), `san-pham.html` ("Quay lại danh mục"),
+`FOOTER_404`. Đã sửa hết.
+
+**Gate:** +20 assertion (cache-bust hash khớp sha1 thật + giống nhau giữa mọi
+trang; template include + không copy-paste; sitemap 4 tầng priority).
+699 → 719 PASS, 0 FAIL. Test ngược: bỏ `versionAssets()` → FAIL; copy-paste
+`<header>` lại → FAIL.
+
+**Đối chiếu output trước/sau refactor:** 6/6 trang template + 644/644 trang
+prerender **giống hệt** (bỏ qua `?v=`) — refactor không làm đổi nội dung.
+
+
 ### #25 — Tài liệu dự án đầy đủ + gate chống lạc hậu
 `README.md` từ **11 bytes** (`# dreamland`) lên tài liệu đầy đủ. Thêm
 `AGENTS.md` (quy tắc bắt buộc) + `CHANGELOG.md`.

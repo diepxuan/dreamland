@@ -49,6 +49,29 @@ hoặc `prerender --check` báo lệch, chạy lại script chứ đừng sửa 
 
 ---
 
+## 1b. Header/footer chỉ định nghĩa 1 chỗ
+
+`src/templates/layout.mjs` chứa `HEADER`, `FOOTER`, `FOOTER_404`. 12 file HTML
+chỉ có marker `<!-- @include header -->` / `<!-- @include footer -->`.
+
+- Sửa header/footer → sửa **layout.mjs**, không sửa 12 file.
+- KHÔNG copy-paste `<header>`/`<footer>` vào file HTML — `check.mjs` sẽ FAIL.
+- Assertion header/footer phải kiểm trên **`docs/`** (sau include), không
+  phải `src/` (`src/` không còn nội dung đó).
+
+---
+
+## 1c. Cache-bust bằng content hash
+
+`build.mjs` tính `sha1` 10 ký tự từ nội dung file → `?v=<hash>`.
+
+- KHÔNG dùng `?v=6` viết tay — sẽ lệch giữa các trang.
+- `prerender.mjs` đọc template từ **`docs/`** (đã versioned), không phải
+  `src/`; nếu đọc `src/` thì 645 trang thiếu `?v=` và khách bị cache cũ.
+- Không gắn `?v=` cho ảnh sản phẩm (hàng nghìn file, có ETag riêng).
+
+---
+
 ## 2. Sửa `app.js` thì phải prerender lại
 
 `prerender.mjs` chạy **chính `app.js`** trong DOM shim để sinh 645 trang.
@@ -64,7 +87,7 @@ Thứ tự bắt buộc: `build.mjs` → `prerender.mjs` → `check.mjs`.
 ```bash
 node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
 node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
-node scripts/check.mjs              # 699 PASS, 0 FAIL
+node scripts/check.mjs              # 719 PASS, 0 FAIL
 ```
 
 Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy
@@ -194,7 +217,7 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 | Hero nằm ngoài `<main>` | Router chỉ đổi `<main>` → hero trang chủ dính sang trang SP |
 | `getElementById` trong shim luôn trả element | `upsertJsonLd` không bao giờ append JSON-LD |
 | Gọi `bindNavMenu()` mỗi lần nav | Listener tích luỹ → menu không mở được |
-| `?v=` chống cache | Phải bump đồng loạt nhiều file, dễ lệch. CDN đã có ETag |
+| `?v=` chống cache **viết tay** | Bump đồng loạt nhiều file, dễ lệch (8 trang kẹt ?v=5). Nay dùng content hash tự động |
 | Comment chứa `*/` (vd `docs/**/index.html`) | Đóng comment sớm → syntax error |
 | `Date.now()` trong prerender | `--check` lệch mỗi ngày, CI đỏ vô cớ |
 

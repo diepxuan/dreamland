@@ -87,9 +87,22 @@ for (const f of files.filter((x) => x.endsWith(".html"))) {
   check("link ngoài chỉ có Zalo + bản đồ Google: " + f.replace(root + "/", ""), bad.length === 0, bad.join(", "));
   check("HTML không có 0đ: " + f.replace(root + "/", ""), !src.includes("0đ"));
   check("HTML không có slider trang chủ: " + f.replace(root + "/", ""), !/slider/i.test(src));
-  check("HTML có logo chữ DREAMLAND + ĐIỆP XUÂN: " + f.replace(root + "/", ""), src.includes("DREAMLAND") && src.includes("ĐIỆP XUÂN"));
-  check("HTML có link favicon.svg: " + f.replace(root + "/", ""), src.includes('href="favicon.svg"'));
-  check("HTML có menu Sản phẩm + nút hamburger + drawer mobile: " + f.replace(root + "/", ""), src.includes('data-nav="products"') && src.includes("Sản phẩm") && src.includes('class="nav-toggle"') && src.includes("☰") && src.includes('class="drawer-head"') && src.includes('id="nav-backdrop"') && src.includes('id="drawer-close"'));
+  /* Header/footer giờ nằm ở src/templates/layout.mjs (1 nguồn), 12 file
+     HTML chỉ có marker `<!-- @include header -->`. Nên kiểm logo/menu trên
+     OUTPUT (docs/, sau khi include) — đó là thứ user và Google thật nhận.
+     Kiểm trên src/ sẽ luôn fail vì src/ không còn nội dung header. */
+  const rel = relPath(f).replace(/^src\//, "");
+  const outFile = join(DOCS, rel);
+  const outHtml = existsSync(outFile) ? readFileSync(outFile, "utf8") : "";
+  check("HTML có logo chữ DREAMLAND + ĐIỆP XUÂN: " + rel, outHtml.includes("DREAMLAND") && outHtml.includes("ĐIỆP XUÂN"));
+  check("HTML có link favicon.svg: " + rel, src.includes('href="favicon.svg"'));
+  check(
+    "HTML có menu Sản phẩm + nút hamburger + drawer mobile: " + rel,
+    outHtml.includes('data-nav="products"') && outHtml.includes("Sản phẩm") && outHtml.includes('class="nav-toggle"') && outHtml.includes("☰") && outHtml.includes('class="drawer-head"') && outHtml.includes('id="nav-backdrop"') && outHtml.includes('id="drawer-close"')
+  );
+  /* Chính cơ chế include: src/ KHÔNG được chứa <header>/<footer> trực tiếp
+     (nếu chứa là ai đó copy-paste lại, phá 1-nguồn). */
+  check("template: " + rel + " dùng @include, không copy-paste header/footer", !/<header[\s>]/.test(src) && !/<footer[\s>]/.test(src));
 }
 const css = readFileSync(join(SRC, "assets/css/style.css"), "utf8");
 check("CSS có breakpoint mobile 480px", css.includes("@media (max-width: 480px)"));
@@ -169,9 +182,11 @@ check(
   "site.json: 241 có đánh giá 4.7 (3 đánh giá), 110 không ghi đánh giá",
   !!loc241 && loc241.rating === 4.7 && loc241.reviews === 3 && !!loc110 && !("rating" in loc110)
 );
+/* Showroom + footer nằm trong layout.mjs (1 nguồn) — kiểm trên OUTPUT docs/. */
 for (const f of files.filter((x) => x.endsWith(".html"))) {
-  const src = readFileSync(f, "utf8");
-  const rel = f.replace(root + "/", "");
+  const rel = relPath(f).replace(/^src\//, "");
+  const outFile = join(DOCS, rel);
+  const src = existsSync(outFile) ? readFileSync(outFile, "utf8") : "";
   check("HTML có cả 2 địa chỉ showroom: " + rel, src.includes("241 Trần Hưng Đạo") && src.includes("110 Lý Thường Kiệt"));
   check("HTML có giờ cả 2 showroom (07:30–21:00): " + rel, (src.match(/07:30–21:00/g) || []).length === 2);
   check("HTML footer ghi cả 2 showroom: " + rel, src.includes("241 Trần Hưng Đạo · 110 Lý Thường Kiệt"));
@@ -218,12 +233,24 @@ for (const [file, title] of POLICY_PAGES) {
 }
 for (const f of files.filter((x) => x.endsWith(".html"))) {
   const src = readFileSync(f, "utf8");
-  const rel = f.replace(root + "/", "");
-  check("footer đủ 8 link chính sách: " + rel, POLICY_PAGES.every(([file]) => src.includes('href="' + file + '"')));
-  check("footer có GPDKKD 3100349022 (dòng cuối footer-bottom): " + rel, src.includes("GPDKKD 3100349022"));
-  check("footer có địa chỉ xưởng Thuận Đức (dòng cuối footer-bottom): " + rel, src.includes("Địa chỉ: Khu làng nghề Thuận Đức, Đồng Hới, Quảng Trị."));
+  const rel = relPath(f).replace(/^src\//, "");
+  const footHtml = (() => {
+    const o = join(DOCS, rel);
+    return existsSync(o) ? readFileSync(o, "utf8") : "";
+  })();
+  /* 404.html dùng FOOTER_404 (link "Quay lại danh mục" thay vì 8 link chính
+     sách) — các assertion footer chính sách không áp dụng cho trang lỗi. */
+  if (rel === "404.html") {
+    check("footer 404: dùng FOOTER_404 riêng, có link về danh mục", footHtml.includes('href="danh-muc/"') && footHtml.includes("footer-bottom"));
+    continue;
+  }
+  /* `src` (file nguồn) giờ chỉ có marker @include — footer thật nằm ở
+     layout.mjs, nên mọi assertion footer phải đọc footHtml (docs/). */
+  const footer = (footHtml.match(/<footer[\s\S]*?<\/footer>/) || [""])[0];
+  check("footer đủ 8 link chính sách: " + rel, POLICY_PAGES.every(([file]) => footHtml.includes('href="' + file + '"')));
+  check("footer có GPDKKD 3100349022 (dòng cuối footer-bottom): " + rel, footHtml.includes("GPDKKD 3100349022"));
+  check("footer có địa chỉ xưởng Thuận Đức (dòng cuối footer-bottom): " + rel, footHtml.includes("Địa chỉ: Khu làng nghề Thuận Đức, Đồng Hới, Quảng Trị."));
   /* Footer mới (gói 26/11/2026): 2 dòng cuối + bỏ dòng Zalo bán hàng + nav chính sách giống Everon. */
-  const footer = (src.match(/<footer[\s\S]*?<\/footer>/) || [""])[0];
   check("footer mới: có 2 dòng cuối (©2026 + GPDKKD + Liên hệ 241): " + rel, footer.includes('class="footer-bottom"') && footer.includes("©2026 Công ty TNHH Điệp Xuân. GPDKKD 3100349022. Địa chỉ: Khu làng nghề Thuận Đức, Đồng Hới, Quảng Trị.") && footer.includes("Liên hệ: 241 Trần Hưng Đạo, Nam Lý 2, Đồng Hới, Quảng Trị."));
   check("footer mới: không còn dòng Zalo bán hàng: " + rel, !footer.includes("Zalo bán hàng"));
   check("footer chính sách giống Everon: h3 + ul/li đủ 8 link: " + rel, footer.includes("<h3>Chính sách &amp; hỗ trợ</h3>") && footer.includes("<ul>") && (footer.match(/<li><a href="/g) || []).length === 8);
@@ -231,8 +258,16 @@ for (const f of files.filter((x) => x.endsWith(".html"))) {
   check("footer bố cục giống Everon: .footer-grid chứa div thương hiệu + nav chính sách: " + rel, footer.includes('<div class="footer-grid">') && footer.indexOf('class="footer-grid"') < footer.indexOf('class="footer-brand"') && footer.indexOf('class="footer-brand"') < footer.indexOf('class="footer-policy"') && footer.includes("      </nav>\n    </div>\n    <div class=\"footer-bottom\">"));
   /* #18: logo Điệp Xuân chuyển sang SVG (cùng file với favicon) — PNG cũ
      đã bị gỡ khỏi repo, mọi trang phải trỏ đúng SVG. */
-  check("header có logo Điệp Xuân tự host (SVG): " + rel, src.includes('src="assets/img/logo-diep-xuan.svg"'));
-  check("logo cũ đã gỡ hết (không còn trỏ logo-diep-xuan.png): " + rel, !src.includes("logo-diep-xuan.png"));
+  /* Logo nằm trong layout.mjs (đã include vào docs/) — kiểm output.
+     So cả 2 dạng: có ?v= (sau cache-bust) và không có. */
+  const outRel = relPath(f).replace(/^src\//, "");
+  const outP = join(DOCS, outRel);
+  const logoHtml = existsSync(outP) ? readFileSync(outP, "utf8") : "";
+  check(
+    "header có logo Điệp Xuân tự host (SVG): " + outRel,
+    /src="assets\/img\/logo-diep-xuan\.svg(\?v=[a-z0-9]+)?"/.test(logoHtml)
+  );
+  check("logo cũ đã gỡ hết (không còn trỏ logo-diep-xuan.png): " + outRel, !logoHtml.includes("logo-diep-xuan.png"));
 }
 check("logo Điệp Xuân tự host tồn tại (assets/img/logo-diep-xuan.svg)", existsSync(join(SRC, "assets/img/logo-diep-xuan.svg")));
 check("logo PNG cũ đã được gỡ khỏi repo (assets/img/logo-diep-xuan.png)", !existsSync(join(SRC, "assets/img/logo-diep-xuan.png")));
@@ -258,6 +293,80 @@ check(
   routerJs.includes("location.href = url")
 );
 check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && routerJs.includes("mouseover"));
+
+/* ---------- Cache-bust theo content hash ---------- */
+/* GitHub Pages + Cloudflare trả max-age=14400; không có ?v= thì khách chạy
+   JS/CSS cũ tới 4 giờ sau deploy (everon đã gặp đúng sự cố này). Trước đây
+   dreamland dùng ?v=6 VIẾT TAY → lệch giữa các trang (8 trang chính sách
+   kẹt ?v=5). Nay hash tính từ NỘI DUNG nên không thể lệch. */
+{
+  const buildJs = readFileSync(join(root, "scripts/build.mjs"), "utf8");
+  check("cache-bust: build.mjs tính hash từ nội dung file", buildJs.includes("createHash") && buildJs.includes("contentHash"));
+  check("cache-bust: build.mjs gắn ?v= vào HTML", buildJs.includes("versionAssets"));
+  const idxOut = readFileSync(join(DOCS, "index.html"), "utf8");
+  const spOut = readFileSync(join(DOCS, "san-pham", "chan-long-chon", "index.html"), "utf8");
+  const hm = (h, f) => (h.match(new RegExp(f + "\\?v=([a-z0-9]+)")) || [])[1];
+  check("cache-bust: trang chủ có ?v= cho style.css và app.js",
+    !!hm(idxOut, "assets/css/style\\.css") && !!hm(idxOut, "assets/js/app\\.js"));
+  /* Hash phải GIỐNG NHAU ở mọi trang — cùng 1 file asset. Nếu khác là có
+     trang sinh từ template chưa versioned (từng xảy ra với 645 trang
+     prerender nếu prerender đọc template từ src/ thay vì docs/). */
+  check(
+    "cache-bust: hash style.css giống nhau ở trang chủ và trang sản phẩm",
+    hm(idxOut, "assets/css/style\\.css") === hm(spOut, "assets/css/style\\.css"),
+    "index=" + hm(idxOut, "assets/css/style\\.css") + " sp=" + hm(spOut, "assets/css/style\\.css")
+  );
+  check(
+    "cache-bust: hash app.js giống nhau ở trang chủ và trang sản phẩm",
+    hm(idxOut, "assets/js/app\\.js") === hm(spOut, "assets/js/app\\.js")
+  );
+  /* Hash phải khớp nội dung thật của file trong src/. */
+  const crypto = await import("node:crypto");
+  const realHash = crypto.createHash("sha1")
+    .update(readFileSync(join(SRC, "assets/css/style.css")))
+    .digest("hex").slice(0, 10);
+  check("cache-bust: ?v= của style.css khớp sha1 nội dung thật", hm(idxOut, "assets/css/style\\.css") === realHash,
+    "trong HTML=" + hm(idxOut, "assets/css/style\\.css") + " thật=" + realHash);
+  /* KHÔNG gắn ?v= cho ảnh sản phẩm (hàng nghìn file, ETag riêng). */
+  check("cache-bust: không gắn ?v= vào ảnh sản phẩm", !/cover\.webp\?v=/.test(idxOut));
+}
+
+/* ---------- Template include (header/footer 1 nguồn) ---------- */
+/* Trước đây header 1.603 B + footer 1.501 B copy-paste 12 lần; mỗi lần sửa
+   phải chạy sed vòng lặp, dễ sót. Nay chỉ 1 nguồn ở layout.mjs. */
+{
+  check("template: có src/templates/layout.mjs", existsSync(join(SRC, "templates/layout.mjs")));
+  const lay = readFileSync(join(SRC, "templates/layout.mjs"), "utf8");
+  check("template: layout.mjs định nghĩa HEADER + FOOTER + FOOTER_404",
+    lay.includes("export const HEADER") && lay.includes("export const FOOTER") && lay.includes("export const FOOTER_404"));
+  const htmlFiles = files.filter((x) => x.endsWith(".html"));
+  check("template: cả 12 file HTML dùng @include header",
+    htmlFiles.length === 12 && htmlFiles.every((f) => /<!--\s*@include header\s*-->/.test(readFileSync(f, "utf8"))));
+  check("template: cả 12 file HTML dùng @include footer(/404)",
+    htmlFiles.every((f) => /<!--\s*@include footer(404)?\s*-->/.test(readFileSync(f, "utf8"))));
+  /* Không file src nào được chứa <header> trực tiếp (copy-paste lại). */
+  check("template: không file src/HTML nào copy-paste <header> trực tiếp",
+    htmlFiles.every((f) => !/<header[\s>]/.test(readFileSync(f, "utf8"))));
+}
+
+/* ---------- Sitemap phân tầng priority ---------- */
+{
+  const sm = readFileSync(join(DOCS, "sitemap.xml"), "utf8");
+  const prioOf = (loc) => {
+    const blk = sm.split("<url>").find((b) => b.includes("<loc>" + loc + "</loc>"));
+    return blk ? (blk.match(/<priority>([\d.]+)<\/priority>/) || [])[1] : null;
+  };
+  check("sitemap: trang chủ priority 1.0", prioOf("https://dreamlandvn.com/") === "1.0");
+  check("sitemap: danh mục GỐC priority 0.9", prioOf("https://dreamlandvn.com/danh-muc/bo-suu-tap/") === "0.9",
+    String(prioOf("https://dreamlandvn.com/danh-muc/bo-suu-tap/")));
+  check("sitemap: danh mục nhánh con priority 0.8", prioOf("https://dreamlandvn.com/danh-muc/mina-collection/") === "0.8",
+    String(prioOf("https://dreamlandvn.com/danh-muc/mina-collection/")));
+  check("sitemap: sản phẩm priority 0.6", prioOf("https://dreamlandvn.com/san-pham/tp-12/") === "0.6");
+  /* SP đổi 4 lần/năm → monthly, không phải weekly (weekly là sai nhịp). */
+  const spBlock = sm.split("<url>").find((b) => b.includes("<loc>https://dreamlandvn.com/san-pham/tp-12/</loc>"));
+  check("sitemap: sản phẩm changefreq=monthly (đúng nhịp sync 4 lần/năm)",
+    !!spBlock && spBlock.includes("<changefreq>monthly</changefreq>"));
+}
 /* Chống rò rỉ listener: router gọi lại bootPage sau mỗi lần chuyển trang,
    nên mọi hàm bind phải idempotent. Đo thực tế trước khi sửa: 5 lần điều
    hướng → 6 listener click trên link "Sản phẩm". */
@@ -357,15 +466,18 @@ check("trang chủ có slogan Chăn ga gối đệm cao cấp!", indexHtml.inclu
    + xóa 2 nút Zalo ở panel showroom (div cta-row #lien-he) — các check liên quan cập nhật theo. */
 for (const f of files.filter((x) => x.endsWith(".html"))) {
   const src = readFileSync(f, "utf8");
-  const rel = f.replace(root + "/", "");
-  const nav = (src.match(/<nav class="main-nav"[\s\S]*?<\/nav>/) || [""])[0];
+  const rel = relPath(f).replace(/^src\//, "");
+  /* Header nằm trong layout.mjs → kiểm trên output docs/. */
+  const outF = join(DOCS, rel);
+  const outSrc = existsSync(outF) ? readFileSync(outF, "utf8") : "";
+  const nav = (outSrc.match(/<nav class="main-nav"[\s\S]*?<\/nav>/) || [""])[0];
   check("header gọn: nav chỉ còn Sản phẩm (không Trang chủ/Liên hệ/Showroom): " + rel,
     !nav.includes("Trang chủ") && !nav.includes("Liên hệ") && !nav.includes("Showroom") && nav.includes('data-nav="products"') && nav.includes("Sản phẩm"));
-  check("header gọn: không còn nút Zalo rời trong drawer: " + rel, !src.includes('class="drawer-zalo"') && !nav.includes("data-zalo-buttons"));
-  check("header gọn: logo vẫn link về trang chủ: " + rel, src.includes('<a class="brand" href="index.html">'));
+  check("header gọn: không còn nút Zalo rời trong drawer: " + rel, !outSrc.includes('class="drawer-zalo"') && !nav.includes("data-zalo-buttons"));
+  check("header gọn: logo vẫn link về trang chủ: " + rel, outSrc.includes('<a class="brand" href="index.html">'));
   /* Ô tìm kiếm trỏ /danh-muc/ (trang thật, có canonical riêng) chứ không
      phải danh-muc.html (file khuôn không có nội dung tĩnh). */
-  check("header gọn: giữ ô tìm kiếm header về /danh-muc/?q=: " + rel, src.includes('class="header-search"') && src.includes('action="danh-muc/"'));
+  check("header gọn: giữ ô tìm kiếm header về /danh-muc/?q=: " + rel, outSrc.includes('class="header-search"') && outSrc.includes('action="danh-muc/"'));
   const showroomSec = (src.match(/<section class="showroom"[\s\S]*?<\/section>/) || [""])[0];
   check("dọn dẹp: panel showroom không còn nút Zalo (không còn data-zalo-buttons trong section showroom): " + rel, !showroomSec.includes("data-zalo-buttons") && showroomSec.includes('id="showroom"'));
 }
@@ -997,7 +1109,7 @@ function expectedInCategory(catId) {
   );
   check(
     "404.html: tồn tại, noindex, có nút về trang chủ + danh mục",
-    existsSync(join(DOCS, "404.html")) && html404.includes('content="noindex"') && html404.includes('href="danh-muc.html"')
+    existsSync(join(DOCS, "404.html")) && html404.includes('content="noindex"') && /href="danh-muc\/?(\?[^"]*)?"/.test(html404)
   );
 }
 
