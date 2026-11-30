@@ -40,8 +40,12 @@ const catalog = JSON.parse(readFileSync(join(DOCS, "data/catalog.json"), "utf8")
 const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "utf8")).categories;
 const siteJson = JSON.parse(readFileSync(join(SRC, "data/site.json"), "utf8"));
 
-const TEMPLATE_DETAIL = readFileSync(join(SRC, "san-pham.html"), "utf8");
-const TEMPLATE_CATEGORY = readFileSync(join(SRC, "danh-muc.html"), "utf8");
+/* Đọc template từ DOCS (build.mjs đã sinh ra, đã gắn ?v=<content-hash> cho
+   asset) — KHÔNG đọc từ src/, nếu đọc src/ thì 645 trang prerender sẽ thiếu
+   ?v= và khách bị cache CSS/JS cũ tới 4 giờ sau deploy.
+   Đây cũng là lý do build.mjs PHẢI chạy trước prerender.mjs. */
+const TEMPLATE_DETAIL = readFileSync(join(DOCS, "san-pham.html"), "utf8");
+const TEMPLATE_CATEGORY = readFileSync(join(DOCS, "danh-muc.html"), "utf8");
 
 /* ---------- DOM shim tối giản ---------- */
 /* Bắt chước đủ để app.js chạy: innerHTML lưu chuỗi, getElementById trả

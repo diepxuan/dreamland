@@ -23,7 +23,8 @@ src/                          NGUỒN — sửa tay
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
 │   ├── js/app.js             Render + dữ liệu (1.540 dòng)
 │   ├── js/router.js          Router client (292 dòng)
-│   └── img/                  CHỈ logo + og image (2 file)
+│   ├── img/                  CHỈ logo + og image (2 file)
+│   └── templates/layout.mjs  HEADER + FOOTER dùng chung (1 nguồn)
 ├── data/
 │   ├── products.json         Catalog đầy đủ — NGUỒN SỰ THẬT
 │   ├── categories.json       128 danh mục
@@ -126,9 +127,9 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 
 | Script | Dòng | Việc |
 |---|---|---|
-| `scripts/build.mjs` | 238 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
-| `scripts/prerender.mjs` | 468 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.305 dòng | **699 assertion** — gate bắt buộc. |
+| `scripts/build.mjs` | 324 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
+| `scripts/prerender.mjs` | 472 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
+| `scripts/check.mjs` | 1.417 dòng | **719 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -139,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 699 assertion
+node scripts/check.mjs              # 6. gate 719 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -244,6 +245,10 @@ category_ids, variant_count, cover`. Bỏ: `variants`, `description`, gallery,
   Chỉ chặn `/data/product/`.
 - **`sitemap.xml`:** 655 URL, `lastmod` lấy từ `sync-state` (không dùng ngày
   build — nếu dùng, Google tưởng mọi trang mới sau mỗi lần build).
+  **Priority phân tầng:** 1.0 trang chủ · 0.9 danh mục gốc (6 nhóm) · 0.8
+  danh mục nhánh con (122) · 0.6 sản phẩm. `changefreq`: danh mục `weekly`,
+  sản phẩm `monthly` (đúng nhịp sync 4 lần/năm — trước đây để `weekly` là
+  sai nhịp).
 
 ### 3.5 Chuẩn hoá URL cũ
 
@@ -259,7 +264,54 @@ Dùng `history.replaceState` — không thêm history entry, Back không kẹt.
 không chạy JS vẫn thấy 200 — xử lý bằng `rel=canonical`. Muốn 301 thật cần
 Cloudflare Redirect Rule (GitHub Pages không hỗ trợ rewrite).
 
-### 3.6 Giao diện
+### 3.6 Cache-bust theo content hash
+
+GitHub Pages + Cloudflare trả `Cache-Control: max-age=14400` (**4 giờ**).
+Không có version trong URL thì deploy xong khách vẫn chạy JS/CSS cũ tới 4
+giờ — everon đã gặp đúng sự cố này (§9.2 `TECHNICAL.md` của họ).
+
+```js
+// build.mjs
+function contentHash(rel) {
+  return createHash("sha1").update(readFileSync(join(SRC, rel)))
+    .digest("hex").slice(0, 10);
+}
+// → <script src="assets/js/app.js?v=c93fe145fe">
+```
+
+**Lịch sử:** dreamland từng dùng `?v=6` **viết tay** → phải bump đồng loạt 11
+file, đã từng lệch (8 trang chính sách kẹt `?v=5`). PR #20 bỏ hẳn `?v=` với
+lý do "CDN có ETag" — **đúng một nửa**: `?v=` viết tay gây lệch, nhưng bỏ hẳn
+thì mất khả năng bust cache. Giải pháp đúng là **hash tự động từ nội dung**.
+
+- Hash tính từ file trong `src/`, gắn vào `docs/` khi build.
+- `prerender.mjs` đọc template từ **`docs/`** (đã versioned), không phải
+  `src/` — nếu đọc `src/` thì 645 trang prerender thiếu `?v=`.
+- **Không** gắn `?v=` cho ảnh sản phẩm: hàng nghìn file, có ETag riêng.
+- `check.mjs` kiểm hash **giống nhau giữa mọi trang** và **khớp sha1 thật**.
+
+### 3.7 Template include (`src/templates/layout.mjs`)
+
+Trước đây header (1.603 B) + footer (1.501 B) **copy-paste 12 lần**. Sửa 1 chi
+tiết (thêm `<base href="/">`, đổi link footer) phải chạy `sed` vòng lặp 12
+file, dễ sót.
+
+Nay 12 file HTML chỉ còn marker:
+
+```html
+<!-- @include header -->
+... nội dung riêng của trang ...
+<!-- @include footer -->      <!-- 404.html dùng @include footer404 -->
+```
+
+`build.mjs` thay marker bằng `HEADER` / `FOOTER` / `FOOTER_404` từ
+`src/templates/layout.mjs`. `check.mjs` chặn copy-paste lại: file nào trong
+`src/` chứa `<header>` trực tiếp là FAIL.
+
+**Lưu ý:** assertion header/footer phải kiểm trên **`docs/`** (output sau
+include), không phải `src/` — `src/` không còn nội dung đó.
+
+### 3.8 Giao diện
 
 - **Mobile-first**, CSS thuần 765 dòng, không framework.
 - **Header 3 dòng** ở tablet (721–1023px): logo + "Gọi showroom" / tìm kiếm
@@ -280,7 +332,7 @@ Cloudflare Redirect Rule (GitHub Pages không hỗ trợ rewrite).
 
 ---
 
-## 4. Gate `check.mjs` — 699 assertion
+## 4. Gate `check.mjs` — 719 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.
