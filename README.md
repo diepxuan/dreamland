@@ -59,6 +59,67 @@ trạng 2 bản 46 MB.
 
 ---
 
+## 1b. Kiến trúc ứng dụng: **SPA + prerender (mô hình lai)**
+
+Site **là SPA** — điều hướng nội bộ **không reload trang**. Nhưng **không phải
+SPA thuần**: mỗi URL vẫn là một file HTML thật trên đĩa.
+
+### Vì sao không SPA thuần
+
+| Vấn đề của SPA thuần | Hậu quả thực tế |
+|---|---|
+| HTML rỗng `<div id="app">` | Googlebot không chạy JS → **516 sản phẩm không index được** |
+| GitHub Pages không hỗ trợ rewrite | Mọi deep link trả **HTTP 404** (`/san-pham/abc` đã đo: 404) |
+| Phụ thuộc hoàn toàn JS | JS lỗi/chậm = trang trắng, 8 trang chính sách không đọc được |
+
+### Mô hình đã chọn
+
+```
+                  ┌─────────────────────────────────────────┐
+   URL thật ─────►│ docs/san-pham/<id>/index.html   (tĩnh)  │  ← Google đọc được
+   (645 trang)    │ docs/danh-muc/<id>/index.html   (tĩnh)  │
+                  └──────────────────┬──────────────────────┘
+                                     │ hydrate
+                                     ▼
+                  ┌─────────────────────────────────────────┐
+   Click nội bộ ─►│ router.js: fetch HTML → đổi <main>      │  ← không reload
+                  │ pushState + popstate + prefetch         │
+                  └─────────────────────────────────────────┘
+```
+
+**Ba tầng, mỗi tầng giải quyết một việc:**
+
+1. **Prerender** (build-time) → 645 trang HTML **thật** trên đĩa. Google đọc
+   được ngay, không cần JS. Đây là thứ khiến SPA này vẫn SEO tốt.
+2. **Router client** (runtime) → chặn click link nội bộ, `fetch` HTML đích,
+   chỉ hoán đổi `<main>` + hero, `pushState`. Đây là thứ khiến nó **là SPA**.
+3. **Progressive enhancement** → mọi `<a>` vẫn là link thật. JS lỗi/tắt JS →
+   site chạy như MPA bình thường (mỗi link là 1 lần tải trang).
+
+### Đặc điểm cụ thể
+
+| | |
+|---|---|
+| Điều hướng nội bộ | **Không reload** (đo bằng marker `window` trong Chromium) |
+| URL | Thật, có `/` cuối: `/san-pham/<id>/`, `/danh-muc/<id>/` |
+| Deep link | **200 OK** — vì là file tĩnh thật, không cần server rewrite |
+| SEO | HTML đầy đủ + JSON-LD ở mọi trang; Googlebot thấy `<h1>`, giá, `Product` |
+| Back/Forward | `popstate` khôi phục trang + **vị trí cuộn** |
+| Prefetch | hover/focus → `<link rel=prefetch>` |
+| Chi phí 1 lượt xem | HTML 4 KB + `catalog.json` 20 KB gzip + app.js 20 KB gzip |
+
+### Cái phải trả giá (biết trước và đã xử lý)
+
+Router gây ra những lỗi mà MPA không có. **5 bug thật đã gặp và sửa** — chi
+tiết ở mục 3.2: rò rỉ listener, JSON-LD tích luỹ/trùng, hero trang chủ dính,
+drawer mobile không đóng, focus rơi về `<body>`.
+
+> Đây là lý do mục 3.2 và `AGENTS.md` §5 nhấn mạnh: **thay đổi liên quan
+> router phải test bằng Chromium thật**, `check.mjs` (DOM shim) không bắt được
+> lỗi listener/layout/history.
+
+---
+
 ## 2. Script — 4 script, không dependency
 
 Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện.
@@ -67,7 +128,7 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 |---|---|---|
 | `scripts/build.mjs` | 238 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
 | `scripts/prerender.mjs` | 468 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.289 dòng | **696 assertion** — gate bắt buộc. |
+| `scripts/check.mjs` | 1.305 dòng | **699 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -78,7 +139,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 696 assertion
+node scripts/check.mjs              # 6. gate 699 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -120,7 +181,7 @@ và không bao giờ append JSON-LD.
 `Date.now() + 365` → mỗi ngày sinh khác → `--check` báo lệch 445 file. Nay
 neo vào năm: `new Date().getUTCFullYear() + "-12-31"`.
 
-### 3.2 Router client — chuyển trang không reload
+### 3.2 Router client — tầng SPA (chuyển trang không reload)
 
 `src/assets/js/router.js` — progressive enhancement, **không thay thế** MPA:
 
@@ -219,7 +280,7 @@ Cloudflare Redirect Rule (GitHub Pages không hỗ trợ rewrite).
 
 ---
 
-## 4. Gate `check.mjs` — 696 assertion
+## 4. Gate `check.mjs` — 699 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

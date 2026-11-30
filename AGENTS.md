@@ -5,6 +5,29 @@ sửa repo.
 
 ---
 
+## 0. Đây là SPA + prerender (mô hình lai) — hiểu trước khi sửa
+
+Site **là SPA** (điều hướng nội bộ không reload) nhưng **mỗi URL vẫn là file
+HTML thật** trên đĩa. Ba tầng, đừng phá tầng nào:
+
+| Tầng | File | Vai trò |
+|---|---|---|
+| Prerender (build-time) | `scripts/prerender.mjs` | 645 trang HTML thật → Google đọc được, deep link 200 OK |
+| Router (runtime) | `src/assets/js/router.js` | chặn click, `fetch`, đổi `<main>`, `pushState` → **không reload** |
+| Progressive enhancement | mọi `<a href>` | JS lỗi/tắt → chạy như MPA bình thường |
+
+**Hệ quả bắt buộc khi sửa:**
+
+- Đụng `router.js` / `app.js` (phần render) → **phải test bằng Chromium thật**
+  (xem §5). `check.mjs` chạy DOM shim, **không bắt được** lỗi listener,
+  layout, history, focus.
+- Sửa `app.js` → **phải chạy lại `prerender.mjs`** (prerender sinh từ chính
+  `app.js`).
+- Đừng "tối ưu" bằng cách bỏ prerender hay chuyển sang SPA thuần: HTML rỗng +
+  GitHub Pages không rewrite = **mất SEO và deep link 404** (đã đo).
+
+---
+
 ## 1. Ranh giới nguồn ↔ output
 
 | Đường dẫn | Được sửa tay? | Ghi chú |
@@ -41,7 +64,7 @@ Thứ tự bắt buộc: `build.mjs` → `prerender.mjs` → `check.mjs`.
 ```bash
 node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
 node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
-node scripts/check.mjs              # 696 PASS, 0 FAIL
+node scripts/check.mjs              # 699 PASS, 0 FAIL
 ```
 
 Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy

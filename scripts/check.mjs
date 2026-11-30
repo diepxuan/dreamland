@@ -1255,6 +1255,22 @@ function expectedInCategory(catId) {
     "tài liệu: README mô tả mô hình src/ ↔ docs/",
     readme.includes("src/") && readme.includes("docs/") && /nguồn/i.test(readme) && /output/i.test(readme)
   );
+  /* README phải nói rõ đây là SPA + prerender (mô hình lai). Tài liệu trước
+     đây mô tả router nhưng KHÔNG gọi tên SPA và không giải thích vì sao
+     không dùng SPA thuần — người đọc sau dễ tưởng chỉ là MPA bình thường,
+     hoặc "tối ưu" bằng cách bỏ prerender và làm hỏng SEO/deep link. */
+  check(
+    "tài liệu: README nêu rõ kiến trúc SPA + prerender (mô hình lai)",
+    /SPA/i.test(readme) && /prerender/i.test(readme) && /không\s+reload|không reload/i.test(readme)
+  );
+  check(
+    "tài liệu: README giải thích vì sao KHÔNG dùng SPA thuần (SEO + 404)",
+    /SPA thuần/i.test(readme) && /404/.test(readme) && /SEO|index/i.test(readme)
+  );
+  check(
+    "tài liệu: AGENTS.md có mục SPA + prerender ở đầu",
+    /SPA \+ prerender/i.test(agents) && agents.indexOf("SPA + prerender") < 2000
+  );
   /* Đếm số dòng thật của các file được README nêu đích danh, để tài liệu
      không ghi "765 dòng" trong khi file đã 767 (đã xảy ra thật). */
   const lineOf = (rel) => {

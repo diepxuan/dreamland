@@ -7,6 +7,21 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 30/11/2026
 
+### #25 — Tài liệu dự án đầy đủ + gate chống lạc hậu
+`README.md` từ **11 bytes** (`# dreamland`) lên tài liệu đầy đủ. Thêm
+`AGENTS.md` (quy tắc bắt buộc) + `CHANGELOG.md`.
+
+**Sửa thiếu sót:** bản đầu của README mô tả router nhưng **không gọi tên
+SPA** và không giải thích vì sao không dùng SPA thuần — người đọc sau dễ
+tưởng đây chỉ là MPA, hoặc "tối ưu" bằng cách bỏ prerender và làm hỏng SEO.
+Đã thêm mục **"1b. Kiến trúc ứng dụng: SPA + prerender (mô hình lai)"** và
+mục **"0"** trong AGENTS.md.
+
++15 assertion chống tài liệu lạc hậu: số dòng 5 file, số SP/biến thể/danh
+mục, README phải nêu SPA + giải thích lý do không dùng SPA thuần, AGENTS
+phải có mục SPA ở đầu. Test ngược cả 4 hướng đều FAIL đúng chỗ.
+
+
 ### #24 — Sửa prerender không deterministic
 `priceValidUntil` tính bằng `Date.now() + 365 ngày` → mỗi ngày sinh khác →
 `prerender --check` báo lệch **445 file** mỗi ngày → **CI đỏ vô cớ**.
