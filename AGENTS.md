@@ -1,0 +1,209 @@
+# AGENTS.md — quy tắc làm việc trên dreamlandvn.com
+
+Đọc `README.md` trước để hiểu kiến trúc. File này là **quy tắc bắt buộc** khi
+sửa repo.
+
+---
+
+## 0. Đây là SPA + prerender (mô hình lai) — hiểu trước khi sửa
+
+Site **là SPA** (điều hướng nội bộ không reload) nhưng **mỗi URL vẫn là file
+HTML thật** trên đĩa. Ba tầng, đừng phá tầng nào:
+
+| Tầng | File | Vai trò |
+|---|---|---|
+| Prerender (build-time) | `scripts/prerender.mjs` | 645 trang HTML thật → Google đọc được, deep link 200 OK |
+| Router (runtime) | `src/assets/js/router.js` | chặn click, `fetch`, đổi `<main>`, `pushState` → **không reload** |
+| Progressive enhancement | mọi `<a href>` | JS lỗi/tắt → chạy như MPA bình thường |
+
+**Hệ quả bắt buộc khi sửa:**
+
+- Đụng `router.js` / `app.js` (phần render) → **phải test bằng Chromium thật**
+  (xem §5). `check.mjs` chạy DOM shim, **không bắt được** lỗi listener,
+  layout, history, focus.
+- Sửa `app.js` → **phải chạy lại `prerender.mjs`** (prerender sinh từ chính
+  `app.js`).
+- Đừng "tối ưu" bằng cách bỏ prerender hay chuyển sang SPA thuần: HTML rỗng +
+  GitHub Pages không rewrite = **mất SEO và deep link 404** (đã đo).
+
+---
+
+## 1. Ranh giới nguồn ↔ output
+
+| Đường dẫn | Được sửa tay? | Ghi chú |
+|---|---|---|
+| `src/**` | ✅ **CÓ** | Nguồn duy nhất |
+| `docs/**` | ❌ **KHÔNG** | Output sinh tự động |
+| `scripts/**` | ✅ CÓ | |
+| `.github/**` | ✅ CÓ | |
+| `CNAME`, `.nojekyll` (root) | ✅ CÓ | build chép sang `docs/` |
+
+Sửa xong `src/` phải chạy:
+
+```bash
+node scripts/build.mjs && node scripts/prerender.mjs
+```
+
+**Không bao giờ** commit thay đổi chỉ có trong `docs/` — nếu `build --check`
+hoặc `prerender --check` báo lệch, chạy lại script chứ đừng sửa tay output.
+
+---
+
+## 2. Sửa `app.js` thì phải prerender lại
+
+`prerender.mjs` chạy **chính `app.js`** trong DOM shim để sinh 645 trang.
+Nên mọi thay đổi render trong `app.js` **đều làm output prerender lệch** —
+phải chạy lại `prerender.mjs`, không chỉ `build.mjs`.
+
+Thứ tự bắt buộc: `build.mjs` → `prerender.mjs` → `check.mjs`.
+
+---
+
+## 3. Trước khi commit
+
+```bash
+node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
+node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
+node scripts/check.mjs              # 699 PASS, 0 FAIL
+```
+
+Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy
+`check.mjs` là đủ, nhưng chạy riêng giúp khoanh vùng lỗi nhanh hơn.
+
+---
+
+## 4. Viết assertion mới
+
+Mọi thay đổi logic **phải** có assertion trong `scripts/check.mjs`, và phải
+**test ngược**:
+
+```bash
+# 1. Gỡ code sửa (hoặc comment dòng xử lý)
+# 2. Chạy check → phải FAIL đúng chỗ
+# 3. Khôi phục code → phải PASS
+```
+
+**Assertion kiểm chuỗi code là chưa đủ.** Ví dụ sai:
+
+```js
+// ❌ Lỏng: gỡ dòng chèn hero mà vẫn PASS
+check("có xử lý hero", routerJs.includes("heroHTML"));
+```
+
+```js
+// ✅ Chặt: kiểm từng mắt xích hành vi
+check("thu hero khi parse", /hero\.outerHTML/.test(routerJs));
+check("xoá hero cũ", /cur\.remove\(\)/.test(routerJs));
+check("chèn hero mới", /insertAdjacentHTML\("beforebegin", page\.heroHTML\)/.test(routerJs));
+```
+
+---
+
+## 5. Kiểm tra hành vi bằng Chromium thật
+
+`check.mjs` chạy trong DOM shim — **không bắt được** bug về listener, layout,
+CSS, focus, history. Với thay đổi đụng tới menu / drawer / router / biến thể /
+Back-Forward, **phải test bằng browser thật**:
+
+```python
+# Chromium + Playwright có sẵn trên máy này
+from playwright.async_api import async_playwright
+b = await p.chromium.launch(args=["--no-sandbox"])
+```
+
+Cách phát hiện "SPA có reload không": đặt marker rồi kiểm sau khi điều hướng.
+
+```python
+await pg.evaluate("window.__m = 'KEEP'")
+await link.click()
+# nếu window.__m mất => trang đã reload => router hỏng
+```
+
+Cách phát hiện **rò rỉ listener**: instrument `addEventListener` qua
+`add_init_script`, đếm số lần gắn trên cùng element sau nhiều lần điều hướng.
+
+---
+
+## 6. Prerender phải deterministic
+
+**Không dùng** trong đường render của `app.js`:
+
+- `Date.now()` / `new Date()` lấy ngày cụ thể → đã gây lỗi lệch **445 file**
+  mỗi ngày (`priceValidUntil`).
+- `Math.random()`
+- Bất cứ gì phụ thuộc thời gian chạy / thứ tự object không ổn định.
+
+Kiểm tra: chạy `prerender.mjs` **2 lần liên tiếp**, lần 2 `--check` phải OK.
+
+---
+
+## 7. URL và đường dẫn
+
+- **Dấu `/` cuối là bắt buộc**: `/san-pham/<id>/`, `/danh-muc/<id>/`. GitHub
+  Pages chỉ phục vụ `<dir>/index.html` khi URL có `/`; thiếu `/` → 301 rồi 404.
+- **`<base href="/">` phải có trong mọi file HTML** trong `src/`. Thiếu là
+  mất CSS ở URL nhiều cấp (`/san-pham/assets/...`).
+- Đường dẫn trong `src/*.html` và trong `app.js` (`productUrl`,
+  `categoryUrl`) đều **tương đối** (`./`, `assets/...`) — dựa vào `<base>`.
+
+---
+
+## 8. Không chặn `/assets/` trong `robots.txt`
+
+Toàn bộ nội dung sản phẩm do `app.js` dựng. Googlebot chỉ render JS từ file
+**được phép crawl** — chặn `/assets/` là Google thấy trang rỗng và mất toàn
+bộ ảnh. Chỉ chặn `/data/product/`.
+
+---
+
+## 9. Commit
+
+- Message tiếng Việt, mô tả **nguyên nhân** không chỉ việc đã làm.
+- Nêu số liệu đo được nếu có bug (`5 lần nav → 6 listener`).
+- Ghi rõ phần **chưa làm** / đánh đổi có chủ ý.
+- Không gộp refactor lớn với sửa bug.
+
+---
+
+## 10. Push và PR
+
+```bash
+# Kiểm tra đang ở nhánh nào TRƯỚC khi push
+git branch --show-current
+
+# Push bằng refspec tường minh — KHÔNG dùng `git push` trần
+git push origin HEAD:refs/heads/<tên-nhánh>
+```
+
+**Đã từng push nhầm lên `main` 2 lần** vì dùng `git push` trần khi upstream
+là `main`. Luôn kiểm tra nhánh và dùng refspec đầy đủ.
+
+Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu tố
+`(#N)`.
+
+---
+
+## 11. Cạm bẫy đã gặp (đừng lặp lại)
+
+| Cạm bẫy | Hậu quả |
+|---|---|
+| `!f.includes("/data/")` lọc trên đường dẫn **tuyệt đối** | Repo ở `/data/dreamland` → mọi file bị loại → kiểm tra tĩnh **rỗng** mà vẫn PASS (xanh giả) |
+| `robots.txt` chặn `/assets/` | Googlebot thấy trang rỗng, mất toàn bộ ảnh |
+| Canonical tĩnh trên file khuôn | 644 URL khai là bản trùng của 1 trang, sitemap vô nghĩa |
+| JSON-LD prerender ghi **không kèm `id`** | Hydrate tạo thẻ thứ hai → 2 Product/BreadcrumbList trùng |
+| Hero nằm ngoài `<main>` | Router chỉ đổi `<main>` → hero trang chủ dính sang trang SP |
+| `getElementById` trong shim luôn trả element | `upsertJsonLd` không bao giờ append JSON-LD |
+| Gọi `bindNavMenu()` mỗi lần nav | Listener tích luỹ → menu không mở được |
+| `?v=` chống cache | Phải bump đồng loạt nhiều file, dễ lệch. CDN đã có ETag |
+| Comment chứa `*/` (vd `docs/**/index.html`) | Đóng comment sớm → syntax error |
+| `Date.now()` trong prerender | `--check` lệch mỗi ngày, CI đỏ vô cớ |
+
+---
+
+## 12. Còn nợ
+
+- **Redirect 301 thật** từ `?sku=`/`?cat=` — hiện chỉ có canonical +
+  `replaceState` phía client. Muốn 301 cần Cloudflare Redirect Rule.
+- **Analytics** — chưa có, không đo được traffic và lượt bấm Zalo.
+- **Trang chính sách tải `app.js` 20 KB** — đã tối ưu bỏ `catalog.json` nhưng
+  vẫn tải toàn bộ `app.js` dù chỉ cần `site.json`.
