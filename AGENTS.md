@@ -87,7 +87,7 @@ Thứ tự bắt buộc: `build.mjs` → `prerender.mjs` → `check.mjs`.
 ```bash
 node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
 node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
-node scripts/check.mjs              # 719 PASS, 0 FAIL
+node scripts/check.mjs              # 721 PASS, 0 FAIL
 ```
 
 Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy
@@ -220,6 +220,7 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 | `?v=` chống cache **viết tay** | Bump đồng loạt nhiều file, dễ lệch (8 trang kẹt ?v=5). Nay dùng content hash tự động |
 | Comment chứa `*/` (vd `docs/**/index.html`) | Đóng comment sớm → syntax error |
 | `Date.now()` trong prerender | `--check` lệch mỗi ngày, CI đỏ vô cớ |
+| **`rm -rf docs` khi test** | **Xoá 1.246 ảnh crawl** (output duy nhất, không sinh lại được) → production 404 toàn bộ ảnh. Đã xảy ra ở PR #26 |
 
 ---
 

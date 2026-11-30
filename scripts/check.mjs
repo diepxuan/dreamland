@@ -1190,6 +1190,45 @@ function expectedInCategory(catId) {
     }
     check("prerender: 645 trang đồng bộ với products.json (prerender --check)", preOk, preOk ? "" : preOut.trim().slice(0, 400));
 
+    /* ---------- ẢNH CRAWL phải tồn tại (sự cố thật đã xảy ra) ----------
+       Ảnh sản phẩm là OUTPUT nằm ở docs/assets/img/products/ — không có bản
+       trong src/, không sinh lại được từ build. Khi test ngược PR #26 tôi
+       chạy `rm -rf docs` → mất 1.246 ảnh → production 404 toàn bộ ảnh.
+       Gate dưới đây chặn tái diễn: đếm đủ số ảnh VÀ đối chiếu manifest. */
+    {
+      const mediaCount = products.reduce((a, x) => a + (x.media || []).length, 0);
+      const dir = join(DOCS, "assets/img/products");
+      const walkWebp = (d) => {
+        if (!existsSync(d)) return [];
+        const out = [];
+        for (const e of readdirSync(d, { withFileTypes: true })) {
+          const full = join(d, e.name);
+          if (e.isDirectory()) out.push(...walkWebp(full));
+          else if (e.name.endsWith(".webp")) out.push(full);
+        }
+        return out;
+      };
+      const onDisk = walkWebp(dir).length;
+      check(
+        "ảnh: đủ " + mediaCount + " ảnh crawl trong docs/assets/img/products/",
+        onDisk === mediaCount,
+        "đếm được " + onDisk
+      );
+      /* Mọi media.src trong products.json phải có file thật — nếu thiếu,
+         khách thấy ảnh vỡ (fallback về nguồn rồi placeholder). */
+      const missing = [];
+      for (const pr of products) {
+        for (const md of pr.media || []) {
+          if (md.src && !existsSync(join(DOCS, md.src))) missing.push(pr.id + ":" + md.src);
+        }
+      }
+      check(
+        "ảnh: mọi media.src có file thật (0 ảnh vỡ)",
+        missing.length === 0,
+        missing.slice(0, 3).join(", ") + (missing.length > 3 ? " +" + (missing.length - 3) : "")
+      );
+    }
+
     const pDir = join(DOCS, "san-pham", "chan-long-chon", "index.html");
     check("prerender: tồn tại /san-pham/<id>/index.html", existsSync(pDir));
     const pHtml = existsSync(pDir) ? readFileSync(pDir, "utf8") : "";
