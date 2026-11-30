@@ -6,7 +6,7 @@
 #   1. scrape-full.mjs — cập nhật dữ liệu từ dreamland.vn (Store API +
 #      WP REST API lấy modified). Mặc định chạy TĂNG DẦN (chỉ SP có
 #      modified đổi hoặc SP mới); chạy theo lịch quý hoặc full_scan thì --full.
-#   2. images.mjs — tải ảnh MỚI/THAY ĐỔI về assets/img/products/<id>/*.webp
+#   2. images.mjs — tải ảnh MỚI/THAY ĐỔI về docs/assets/img/products/<id>/*.webp
 #      (thu nhỏ tối đa 1200px, WebP q70), song song với cập nhật dữ liệu
 #      (chạy sau scrape vì cần danh sách source_url mới nhất). Ảnh không
 #      đổi (đã có trong manifest) thì bỏ qua.
@@ -68,10 +68,10 @@ jobs:
 
       - name: Lưu bản dữ liệu hiện tại (để diff + safety gate)
         run: |
-          if [ -f data/products.json ]; then
-            cp data/products.json /tmp/products-prev.json
+          if [ -f src/data/products.json ]; then
+            cp src/data/products.json /tmp/products-prev.json
           else
-            echo "Chưa có data/products.json — lần chạy đầu tiên, không có bản trước để so."
+            echo "Chưa có src/data/products.json — lần chạy đầu tiên, không có bản trước để so."
             echo "[]" > /tmp/products-prev.json
           fi
 
@@ -101,7 +101,7 @@ jobs:
         run: node scripts/sync/images.mjs
 
       - name: Validate + safety gate
-        run: node scripts/sync/validate.mjs data/products.json --manifest data/image-manifest.json --prev /tmp/products-prev.json
+        run: node scripts/sync/validate.mjs src/data/products.json --manifest src/data/image-manifest.json --prev /tmp/products-prev.json
 
       # Sinh lại file dẫn xuất cho giao diện (catalog.json + product/*.json +
       # sitemap.xml) từ products.json MỚI, để PR luôn chứa dữ liệu đồng bộ.
@@ -117,14 +117,14 @@ jobs:
         run: node scripts/prerender.mjs
 
       - name: Diff vs trước đó
-        run: node scripts/sync/diff.mjs /tmp/products-prev.json data/products.json data/sync-diff.json
+        run: node scripts/sync/diff.mjs /tmp/products-prev.json src/data/products.json src/data/sync-diff.json
 
       - name: Soạn mô tả PR
         run: |
           node -e "
           const fs = require('fs');
-          const diff = JSON.parse(fs.readFileSync('data/sync-diff.json', 'utf8'));
-          const man = JSON.parse(fs.readFileSync('data/image-manifest.json', 'utf8'));
+          const diff = JSON.parse(fs.readFileSync('src/data/sync-diff.json', 'utf8'));
+          const man = JSON.parse(fs.readFileSync('src/data/image-manifest.json', 'utf8'));
           const s = man.summary || {};
           const vnd = (n) => Number(n || 0).toLocaleString('vi-VN') + 'đ';
           const list = (arr, fmt, max = 20) => arr.slice(0, max).map(fmt).join('\n') + (arr.length > max ? '\n- ... và ' + (arr.length - max) + ' mục nữa' : '');
@@ -145,7 +145,7 @@ jobs:
             list(diff.media_changes, (c) => '  - ' + c.id + ': +' + c.added_images + ' ảnh, -' + c.removed_images + ' ảnh'),
             '- SP mới có giá 0 (' + diff.zero_price_new.length + '): ' + (diff.zero_price_new.join(', ') || 'không có'),
             '',
-            '## Ảnh tự lưu (assets/img/products/)',
+            '## Ảnh tự lưu (docs/assets/img/products/)',
             '- Tổng: ' + s.total + ' ảnh; tải mới/chuyển WebP: ' + s.downloaded + '; bỏ qua (không đổi): ' + s.skipped + '; lỗi: ' + s.failed + '; giữ định dạng gốc: ' + (s.fallback_original || 0),
             '- Dung lượng ảnh mới: ' + ((s.bytes_total || 0) / 1024).toFixed(0) + ' KB',
             '',
@@ -158,7 +158,7 @@ jobs:
           "
 
       - name: Dọn file trung gian (không đưa vào PR)
-        run: rm -f data/products.full.jsonl data/discovery.json data/run-stats.json data/sync-diff.json
+        run: rm -f src/data/products.full.jsonl src/data/discovery.json src/data/run-stats.json src/data/sync-diff.json
 
       - name: Mở PR để duyệt thủ công
         uses: peter-evans/create-pull-request@v6

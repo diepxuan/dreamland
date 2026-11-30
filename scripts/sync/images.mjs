@@ -45,6 +45,13 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/* Mô hình src/ (nguồn) ↔ docs/ (output — GitHub Pages phục vụ).
+   - Dữ liệu catalog là NGUỒN -> src/data/
+   - Ảnh crawl là OUTPUT (sinh tự động, 1.246 file) -> docs/assets/img/
+     để KHÔNG tồn tại 2 bản trong repo.
+   local_path trong manifest vẫn ghi dạng "assets/img/products/..." (giống URL
+   site); khi ghi/kiểm tra file thì neo vào DOCS_ROOT. */
+const DOCS_ROOT = resolve(ROOT, 'docs');
 const USER_AGENT =
   'dreamlandvn-site-sync-images/1.0 (+https://dreamlandvn.com; distributor: Cong ty TNHH Diep Xuan; contact via dreamlandvn.com)';
 
@@ -55,8 +62,8 @@ const argVal = (name, def) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : def;
 };
-const PRODUCTS_FILE = argVal('--products', 'data/products.json');
-const MANIFEST_FILE = argVal('--manifest', 'data/image-manifest.json');
+const PRODUCTS_FILE = argVal('--products', 'src/data/products.json');
+const MANIFEST_FILE = argVal('--manifest', 'src/data/image-manifest.json');
 const LIMIT = Number(argVal('--limit', NaN));
 const FORCE = args.includes('--force');
 const CONCURRENCY = Math.max(1, Number(argVal('--concurrency', 5)) || 5);
@@ -178,7 +185,7 @@ async function main() {
   let done = 0;
 
   async function processOne(job, idx) {
-    const outPath = resolve(ROOT, job.local_path);
+    const outPath = resolve(DOCS_ROOT, job.local_path);
     const entry = manifest.images[job.local_path];
     if (!FORCE && entry && entry.source_url === job.source_url && existsSync(outPath)) {
       stats.skipped++;
@@ -212,12 +219,12 @@ async function main() {
         const msg = `${job.sku} ${job.source_url}: chuyen WebP loi (${convErr.message}) — giu dinh dang goc ${finalPath}`;
         warnings.push(msg);
         console.log('  [canh-bao]', msg);
-        srcUpdates.set(job.local_path, finalPath.replace(ROOT + '/', ''));
+        srcUpdates.set(job.local_path, finalPath.replace(DOCS_ROOT + '/', ''));
       }
       const size = await probeSize(finalPath);
       manifest.images[job.local_path] = {
         source_url: job.source_url,
-        local_path: finalPath.replace(ROOT + '/', ''),
+        local_path: finalPath.replace(DOCS_ROOT + '/', ''),
         sha256: hash,
         bytes,
         format,

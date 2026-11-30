@@ -24,6 +24,10 @@ import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const root = resolve(join(dirname(fileURLToPath(import.meta.url)), ".."));
+/* Mô hình src/ (nguồn) ↔ docs/ (output). Template + app.js đọc từ src/;
+   645 trang sinh ra ghi vào docs/ (GitHub Pages phục vụ từ /docs). */
+const SRC = join(root, "src");
+const DOCS = join(root, "docs");
 const CHECK_ONLY = process.argv.includes("--check");
 
 /* Số thẻ sản phẩm render sẵn trong trang danh mục. */
@@ -31,13 +35,13 @@ const CATEGORY_CARDS = 48;
 
 const SITE_ORIGIN = "https://dreamlandvn.com";
 
-const products = JSON.parse(readFileSync(join(root, "data/products.json"), "utf8"));
-const catalog = JSON.parse(readFileSync(join(root, "data/catalog.json"), "utf8"));
-const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "utf8")).categories;
-const siteJson = JSON.parse(readFileSync(join(root, "data/site.json"), "utf8"));
+const products = JSON.parse(readFileSync(join(SRC, "data/products.json"), "utf8"));
+const catalog = JSON.parse(readFileSync(join(DOCS, "data/catalog.json"), "utf8"));
+const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "utf8")).categories;
+const siteJson = JSON.parse(readFileSync(join(SRC, "data/site.json"), "utf8"));
 
-const TEMPLATE_DETAIL = readFileSync(join(root, "san-pham.html"), "utf8");
-const TEMPLATE_CATEGORY = readFileSync(join(root, "danh-muc.html"), "utf8");
+const TEMPLATE_DETAIL = readFileSync(join(SRC, "san-pham.html"), "utf8");
+const TEMPLATE_CATEGORY = readFileSync(join(SRC, "danh-muc.html"), "utf8");
 
 /* ---------- DOM shim tối giản ---------- */
 /* Bắt chước đủ để app.js chạy: innerHTML lưu chuỗi, getElementById trả
@@ -139,11 +143,11 @@ function renderPage({ page, path, search, template }) {
   sandbox.window.__DATA_BASE__ = "data/";
   sandbox.fetch = async (url) => {
     const rel = String(url).replace(/^(\.\.\/)+/, "");
-    const text = readFileSync(join(root, rel), "utf8");
+    const text = readFileSync(join(DOCS, rel), "utf8");
     return { ok: true, status: 200, json: async () => JSON.parse(text) };
   };
   vm.createContext(sandbox);
-  vm.runInContext(readFileSync(join(root, "assets/js/app.js"), "utf8"), sandbox);
+  vm.runInContext(readFileSync(join(SRC, "assets/js/app.js"), "utf8"), sandbox);
   (doc._domHandlers.DOMContentLoaded || []).forEach((fn) => fn());
   return { doc, byId, head, sandbox };
 }
@@ -419,15 +423,15 @@ async function buildAllProductsPage() {
 const outputs = new Map();
 {
   const { path, html } = await buildAllProductsPage();
-  outputs.set(join(root, path, "index.html"), html);
+  outputs.set(join(DOCS, path, "index.html"), html);
 }
 for (const cat of categories) {
   const { path, html } = await buildCategoryPage(cat);
-  outputs.set(join(root, path, "index.html"), html);
+  outputs.set(join(DOCS, path, "index.html"), html);
 }
 for (const p of products) {
   const { path, html } = await buildProductPage(p);
-  outputs.set(join(root, path, "index.html"), html);
+  outputs.set(join(DOCS, path, "index.html"), html);
 }
 
 if (CHECK_ONLY) {
@@ -448,7 +452,7 @@ if (CHECK_ONLY) {
 
 /* Dọn thư mục cũ trước khi ghi (SP bị gỡ thì thư mục phải biến mất). */
 for (const dir of ["san-pham", "danh-muc"]) {
-  const d = join(root, dir);
+  const d = join(DOCS, dir);
   if (existsSync(d)) rmSync(d, { recursive: true, force: true });
 }
 let bytes = 0;

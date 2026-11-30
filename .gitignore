@@ -155,3 +155,12 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Mô hình src/ ↔ docs/ (giống everon)
+# src/assets/img/products/ KHÔNG thuộc nguồn — ảnh crawl là OUTPUT, sống ở
+# docs/assets/img/products/ (scripts/sync/images.mjs ghi). Chặn ở đây để
+# không bao giờ quay lại tình trạng 2 bản 46 MB.
+src/assets/img/products/
+
+# .preserve-img là thư mục tạm của build (giữ ảnh crawl khi dựng lại docs/)
+.preserve-img/

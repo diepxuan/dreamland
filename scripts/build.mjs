@@ -16,20 +16,27 @@
 //
 // Kiểm tra đồng bộ: check.mjs gọi `--check`, và workflow gọi build trước
 // khi mở PR, nên catalog.json không thể lệch products.json.
-import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, rmSync, cpSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(join(dirname(fileURLToPath(import.meta.url)), ".."));
+/* Mô hình src/ (nguồn) ↔ docs/ (output — GitHub Pages phục vụ).
+   Nguồn (sửa tay):  src/data, src/assets, src/*.html
+   Output (sinh tự động): docs/data, docs/assets, docs/{danh-muc,san-pham}/<id>/index.html
+   Ảnh crawl sống trong docs/assets/img/products/ (images.mjs ghi) — KHÔNG
+   có bản trong src/, tránh 2 bản 46 MB như everon từng bị. */
+const SRC = join(root, "src");
+const DOCS = join(root, "docs");
 const CHECK_ONLY = process.argv.includes("--check");
 
 const SITE_URL = "https://dreamlandvn.com";
-const CATALOG_PATH = join(root, "data/catalog.json");
-const PRODUCT_DIR = join(root, "data/product");
-const SITEMAP_PATH = join(root, "sitemap.xml");
+const CATALOG_PATH = join(DOCS, "data/catalog.json");
+const PRODUCT_DIR = join(DOCS, "data/product");
+const SITEMAP_PATH = join(DOCS, "sitemap.xml");
 
-const products = JSON.parse(readFileSync(join(root, "data/products.json"), "utf8"));
-const categories = JSON.parse(readFileSync(join(root, "data/categories.json"), "utf8")).categories;
+const products = JSON.parse(readFileSync(join(SRC, "data/products.json"), "utf8"));
+const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "utf8")).categories;
 
 /* ---------- 1. catalog.json (bản nhẹ) ---------- */
 /* Giữ đúng những trường giao diện dùng để vẽ thẻ sản phẩm + lọc + sắp xếp:
@@ -70,7 +77,7 @@ function productText(p) {
 /* ---------- 3. sitemap.xml ---------- */
 /* lastmod lấy từ sync-state (thời điểm cào) — KHÔNG dùng ngày build, vì
    ngày build đổi mỗi lần chạy sẽ làm Google tưởng trang nào cũng mới. */
-const syncState = JSON.parse(readFileSync(join(root, "data/sync-state.json"), "utf8"));
+const syncState = JSON.parse(readFileSync(join(SRC, "data/sync-state.json"), "utf8"));
 const siteLastmod = String(syncState.last_run_at || "").slice(0, 10) || "2026-11-28";
 
 const STATIC_PAGES = [
@@ -151,6 +158,65 @@ if (CHECK_ONLY) {
   console.log("OK — file dẫn xuất đồng bộ (" + outputs.size + " file).");
   process.exit(0);
 }
+
+/* ---------- copy nguồn (src/) -> output (docs/) ----------
+   Ảnh crawl (docs/assets/img/products/) là OUTPUT SỐNG — chỉ images.mjs ghi.
+   Build KHÔNG được xoá nó, nếu không lần sync sau phải tải lại 1.246 ảnh.
+   Nên: giữ ảnh sản phẩm ra chỗ tạm, dựng lại docs/, rồi trả về. */
+const PRESERVE = join(DOCS, "assets/img/products");
+const PRESERVE_TMP = join(root, ".preserve-img");
+if (existsSync(PRESERVE)) {
+  if (existsSync(PRESERVE_TMP)) rmSync(PRESERVE_TMP, { recursive: true, force: true });
+  mkdirSync(PRESERVE_TMP, { recursive: true });
+  cpSync(PRESERVE, join(PRESERVE_TMP, "products"), { recursive: true });
+}
+
+/* Dựng lại docs/ từ src/. Giữ CNAME + .nojekyll ở root (Pages đọc ở root). */
+if (existsSync(DOCS)) {
+  for (const f of readdirSync(DOCS)) {
+    if (f === "assets") continue;            /* xử lý riêng bên dưới */
+    rmSync(join(DOCS, f), { recursive: true, force: true });
+  }
+}
+mkdirSync(DOCS, { recursive: true });
+
+/* assets: css/js/logo (nguồn, sửa tay) + giữ ảnh crawl */
+cpSync(join(SRC, "assets"), join(DOCS, "assets"), { recursive: true });
+if (existsSync(PRESERVE_TMP)) {
+  cpSync(join(PRESERVE_TMP, "products"), PRESERVE, { recursive: true });
+  rmSync(PRESERVE_TMP, { recursive: true, force: true });
+}
+/* data: JSON cho client fetch (products.json KHÔNG copy — client dùng
+   catalog.json + product/<id>.json) */
+mkdirSync(join(DOCS, "data"), { recursive: true });
+for (const f of ["site.json", "categories.json"]) {
+  cpSync(join(SRC, "data", f), join(DOCS, "data", f));
+}
+/* favicon + 12 trang HTML (dùng chung, prerender ghi đè phần chi tiết) */
+for (const f of readdirSync(SRC)) {
+  if (f.endsWith(".html") || f === "favicon.svg") cpSync(join(SRC, f), join(DOCS, f));
+}
+/* CNAME: Pages đọc trong thư mục phục vụ (docs/), CNAME gốc ở root repo. */
+if (existsSync(join(root, "CNAME"))) cpSync(join(root, "CNAME"), join(DOCS, "CNAME"));
+/* .nojekyll: Pages KHÔNG chạy Jekyll (tránh xử lý 645 thư mục). */
+writeFileSync(join(DOCS, ".nojekyll"), "");
+/* robots.txt: sinh vào docs/ (Pages phục vụ từ /docs nên phải nằm ở đây). */
+writeFileSync(
+  join(DOCS, "robots.txt"),
+  "# dreamlandvn.com — cho phép mọi bot, trừ phần không phải nội dung.\n" +
+    "#\n" +
+    "# KHÔNG chặn /assets/: toàn bộ sản phẩm, bảng giá và JSON-LD được app.js\n" +
+    "# dựng sau khi tải trang, và Googlebot chỉ render JS từ file ĐƯỢC PHÉP\n" +
+    "# crawl. Chặn /assets/ = Googlebot thấy trang rỗng + mất toàn bộ ảnh\n" +
+    "# sản phẩm trong Google Images.\n" +
+    "User-agent: *\n" +
+    "Allow: /\n" +
+    "\n" +
+    "# Chỉ chặn file JSON từng sản phẩm (dữ liệu thô, không phải trang).\n" +
+    "Disallow: /data/product/\n" +
+    "\n" +
+    "Sitemap: https://dreamlandvn.com/sitemap.xml\n"
+);
 
 writeFileSync(CATALOG_PATH, catalogText);
 writeFileSync(SITEMAP_PATH, sitemapText);

@@ -54,8 +54,8 @@ const FULL = args.includes('--full');
 const RESUME = args.includes('--resume');
 const limitIdx = args.indexOf('--limit');
 const LIMIT = limitIdx >= 0 ? Number(args[limitIdx + 1]) : 0;
-const OUT_PATH = resolve(ROOT, argVal('--out', 'data/products.json'));
-const STATE_PATH = resolve(ROOT, argVal('--state', 'data/sync-state.json'));
+const OUT_PATH = resolve(ROOT, argVal('--out', 'src/data/products.json'));
+const STATE_PATH = resolve(ROOT, argVal('--state', 'src/data/sync-state.json'));
 
 const startedAt = Date.now();
 let apiCalls = 0;
