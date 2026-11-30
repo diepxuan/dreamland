@@ -240,6 +240,7 @@ const logoSvg = existsSync(join(SRC, "assets/img/logo-diep-xuan.svg")) ? readFil
 check("logo SVG dùng màu nâu metallic #A83C12 (thống nhất với favicon)", logoSvg.includes('fill="#A83C12"'));
 check("logo SVG trùng favicon (1 nguồn hình duy nhất)", logoSvg.length > 0 && logoSvg === favicon);
 
+
 /* Router client (Phase 2) — kiểm code, không phải hành vi browser (phần
    hành vi được test bằng Chromium thật khi phát triển; ở đây chặn hồi quy
    cấu trúc: thiếu popstate/escape hatch là router sẽ phá nút Back). */
@@ -1235,6 +1236,53 @@ function expectedInCategory(catId) {
     headSearch.attr("link", "rel", "canonical") === "https://dreamlandvn.com/danh-muc/",
     String(headSearch.attr("link", "rel", "canonical"))
   );
+}
+
+/* ---------- Tài liệu không được lạc hậu ---------- */
+/* README/AGENTS/CHANGELOG hay bị "trôi" so với code (số dòng, số trang, số
+   assertion). Gate dưới đây chỉ kiểm những con số dễ sai và dễ kiểm — không
+   kiểm văn xuôi. Cập nhật tài liệu khi assertion đỏ. */
+{
+  const readme = existsSync(join(root, "README.md")) ? readFileSync(join(root, "README.md"), "utf8") : "";
+  const agents = existsSync(join(root, "AGENTS.md")) ? readFileSync(join(root, "AGENTS.md"), "utf8") : "";
+  const changelog = existsSync(join(root, "CHANGELOG.md")) ? readFileSync(join(root, "CHANGELOG.md"), "utf8") : "";
+  check("tài liệu: README.md có nội dung (không phải file rỗng)", readme.length > 3000, readme.length + " bytes");
+  check("tài liệu: AGENTS.md tồn tại (quy tắc cho session sau)", agents.length > 2000, agents.length + " bytes");
+  check("tài liệu: CHANGELOG.md tồn tại", changelog.length > 1000, changelog.length + " bytes");
+  /* README phải mô tả đúng mô hình src/ ↔ docs/ — đây là kiến trúc cốt lõi,
+     nếu ai đổi cấu trúc mà quên tài liệu thì Google/người sau sẽ làm sai. */
+  check(
+    "tài liệu: README mô tả mô hình src/ ↔ docs/",
+    readme.includes("src/") && readme.includes("docs/") && /nguồn/i.test(readme) && /output/i.test(readme)
+  );
+  /* Đếm số dòng thật của các file được README nêu đích danh, để tài liệu
+     không ghi "765 dòng" trong khi file đã 767 (đã xảy ra thật). */
+  const lineOf = (rel) => {
+    const f = join(root, rel);
+    return existsSync(f) ? readFileSync(f, "utf8").split("\n").length - 1 : -1;
+  };
+  const docNums = [
+    ["src/assets/js/app.js", "app.js"],
+    ["src/assets/js/router.js", "router.js"],
+    ["scripts/check.mjs", "check.mjs"],
+    ["scripts/build.mjs", "build.mjs"],
+    ["scripts/prerender.mjs", "prerender.mjs"],
+  ];
+  for (const [rel, label] of docNums) {
+    const n = lineOf(rel);
+    const pretty = String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    check(
+      "tài liệu: README ghi đúng số dòng " + label + " (" + n + ")",
+      n > 0 && (readme.includes(pretty + " dòng") || readme.includes(n + " dòng")),
+      "README phải chứa \"" + pretty + " dòng\""
+    );
+  }
+  /* Số liệu dữ liệu trong README phải khớp catalog thật. */
+  const vn = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const totalVariants = products.reduce((a, x) => a + (x.variants || []).length, 0);
+  check("tài liệu: README ghi đúng số sản phẩm (" + products.length + ")", readme.includes(vn(products.length) + " sản phẩm"));
+  check("tài liệu: README ghi đúng số biến thể (" + vn(totalVariants) + ")", readme.includes(vn(totalVariants) + " biến thể"));
+  check("tài liệu: README ghi đúng số danh mục (" + categories.length + ")", readme.includes(categories.length + " danh mục"));
 }
 
 console.log(failures === 0 ? "\nTẤT CẢ KIỂM TRA ĐẠT." : "\nCÓ " + failures + " KIỂM TRA LỖI.");
