@@ -1125,9 +1125,14 @@
     };
     if (offerPrice != null) {
       product.offers.price = offerPrice;
-      /* priceValidUntil 1 năm để Google không cảnh báo thiếu hạn giá. */
-      var d = new Date(Date.now() + 365 * 24 * 3600 * 1000);
-      product.offers.priceValidUntil = d.toISOString().slice(0, 10);
+      /* priceValidUntil 1 năm để Google không cảnh báo thiếu hạn giá.
+         PHẢI deterministic: trước đây tính bằng Date.now() nên mỗi ngày
+         prerender sinh ra giá trị khác → `prerender --check` báo lệch 445
+         file mỗi lần chạy CI hôm sau (đã gặp thật). Neo vào ngày chạy
+         (YYYY-01-01) thay vì ngày hiện tại: sai số ±1 năm không ảnh hưởng
+         SEO, nhưng output ổn định trong suốt một năm. */
+      var y = new Date().getUTCFullYear();
+      product.offers.priceValidUntil = y + "-12-31";
     } else {
       /* Giá 0 / Liên hệ: bỏ Offer price, chỉ giữ availability. */
       delete product.offers.priceCurrency;
