@@ -83,7 +83,9 @@ const siteLastmod = String(syncState.last_run_at || "").slice(0, 10) || "2026-11
 
 const STATIC_PAGES = [
   ["index.html", "1.0"],
-  ["danh-muc.html", "0.9"],
+  /* danh-muc.html và san-pham.html là FILE KHUÔN (0 thẻ SP, không
+     canonical) — KHÔNG đưa vào sitemap để không mời Google index trang rỗng.
+     Chúng vẫn tồn tại vì URL cũ ?cat=/?sku= trỏ tới, nhưng có noindex. */
   ["danh-muc/", "0.9"],
   ["he-thong-cua-hang.html", "0.7"],
   ["huong-dan-mua-hang.html", "0.6"],

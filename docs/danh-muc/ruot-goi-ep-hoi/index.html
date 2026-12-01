@@ -8,6 +8,12 @@
 <meta name="description" content="Ruột gối ép hơi chính hãng DreamLand — 2 mẫu, giá niêm yết theo hãng. Nhắn Zalo đặt hàng tại showroom Đồng Hới, Quảng Bình.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://dreamlandvn.com/danh-muc/ruot-goi-ep-hoi/">
+<!-- FILE KHUÔN (dùng chung cho mọi URL ?cat= / ?sku=), không có nội dung
+     tĩnh — 0 thẻ sản phẩm. Trang thật nằm ở /danh-muc/<id>/ và
+     /san-pham/<id>/ (prerender). noindex để Google không index trang rỗng;
+     canonical động do app.js gán theo trang đang xem (xem setCategoryMeta /
+     setDetailMeta), nên KHÔNG đặt canonical tĩnh ở đây. -->
+<meta name="robots" content="noindex, follow">
   <!-- SEO: chia sẻ mạng xã hội + địa chỉ chuẩn + dữ liệu có cấu trúc -->
   <!-- KHÔNG đặt canonical tĩnh ở đây: file này là khuôn dùng chung cho 128
        URL danh-muc.html?cat=... — canonical tĩnh sẽ khai cả 128 danh mục là
@@ -164,8 +170,8 @@
     </div>
 
     <p class="result-count" id="result-count">Hiển thị 2 / 2 sản phẩm.</p>
-    <div class="grid" id="product-grid"><article class="card"><a href="./san-pham/ruot-goi-chong-nhiem-khuan-vien-lua/" aria-label="Ruột gối chống nhiễm khuẩn viền lụa"><img src="assets/img/products/ruot-goi-chong-nhiem-khuan-vien-lua/cover.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2025/06/Chong-khuan-vien-lua.jpg" alt="Ruột gối chống nhiễm khuẩn viền lụa — ruot-goi-chong-nhiem-khuan-vien-lua" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/ruot-goi-chong-nhiem-khuan-vien-lua/">Ruột gối chống nhiễm khuẩn viền lụa</a></h3><p class="sku">Mã: ruot-goi-chong-nhiem-khuan-vien-lua</p><p class="price">325.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Ruột gối ép hơi</li><li><b>Biến thể:</b> 1 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20Ru%E1%BB%99t%20g%E1%BB%91i%20ch%E1%BB%91ng%20nhi%E1%BB%85m%20khu%E1%BA%A9n%20vi%E1%BB%81n%20l%E1%BB%A5a%20(M%C3%A3%3A%20ruot-goi-chong-nhiem-khuan-vien-lua)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/ruot-goi-chong-nhiem-khuan-vien-lua/">Xem chi tiết</a></div></div></article>
-<article class="card"><a href="./san-pham/ruot-goi-bong-ball/" aria-label="Ruột gối bông BALL"><img src="assets/img/products/ruot-goi-bong-ball/cover.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2025/06/RUOT-GOI-BONG-BALL-1.jpg" alt="Ruột gối bông BALL — ruot-goi-bong-ball" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/ruot-goi-bong-ball/">Ruột gối bông BALL</a></h3><p class="sku">Mã: ruot-goi-bong-ball</p><p class="price">200.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Ruột gối ép hơi</li><li><b>Biến thể:</b> 2 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20Ru%E1%BB%99t%20g%E1%BB%91i%20b%C3%B4ng%20BALL%20(M%C3%A3%3A%20ruot-goi-bong-ball)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/ruot-goi-bong-ball/">Xem chi tiết</a></div></div></article></div>
+    <div class="grid" id="product-grid"><article class="card"><a href="./san-pham/ruot-goi-chong-nhiem-khuan-vien-lua/" aria-label="Ruột gối chống nhiễm khuẩn viền lụa"><img src="assets/img/products/ruot-goi-chong-nhiem-khuan-vien-lua/cover-600.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2025/06/Chong-khuan-vien-lua.jpg" alt="Ruột gối chống nhiễm khuẩn viền lụa — ruot-goi-chong-nhiem-khuan-vien-lua" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/ruot-goi-chong-nhiem-khuan-vien-lua/">Ruột gối chống nhiễm khuẩn viền lụa</a></h3><p class="sku">Mã: ruot-goi-chong-nhiem-khuan-vien-lua</p><p class="price">325.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Ruột gối ép hơi</li><li><b>Biến thể:</b> 1 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20Ru%E1%BB%99t%20g%E1%BB%91i%20ch%E1%BB%91ng%20nhi%E1%BB%85m%20khu%E1%BA%A9n%20vi%E1%BB%81n%20l%E1%BB%A5a%20(M%C3%A3%3A%20ruot-goi-chong-nhiem-khuan-vien-lua)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/ruot-goi-chong-nhiem-khuan-vien-lua/">Xem chi tiết</a></div></div></article>
+<article class="card"><a href="./san-pham/ruot-goi-bong-ball/" aria-label="Ruột gối bông BALL"><img src="assets/img/products/ruot-goi-bong-ball/cover-600.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2025/06/RUOT-GOI-BONG-BALL-1.jpg" alt="Ruột gối bông BALL — ruot-goi-bong-ball" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/ruot-goi-bong-ball/">Ruột gối bông BALL</a></h3><p class="sku">Mã: ruot-goi-bong-ball</p><p class="price">200.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Ruột gối ép hơi</li><li><b>Biến thể:</b> 2 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20Ru%E1%BB%99t%20g%E1%BB%91i%20b%C3%B4ng%20BALL%20(M%C3%A3%3A%20ruot-goi-bong-ball)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/ruot-goi-bong-ball/">Xem chi tiết</a></div></div></article></div>
     <div class="empty" id="empty-state" style="display:none">
       <p><b>Không tìm thấy sản phẩm nào phù hợp.</b></p>
       <p>Thử bỏ bớt bộ lọc hoặc tìm bằng mã sản phẩm khác. Cần tư vấn thêm, nhắn Zalo cho showroom nhé.</p>
@@ -222,7 +228,7 @@
   </div>
 </footer>
 
-<script src="assets/js/app.js?v=c93fe145fe"></script>
+<script src="assets/js/app.js?v=37dbea3dde"></script>
 <script src="assets/js/router.js?v=4322a10dc0"></script>
 </body>
 </html>

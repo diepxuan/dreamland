@@ -164,3 +164,10 @@ src/assets/img/products/
 
 # .preserve-img là thư mục tạm của build (giữ ảnh crawl khi dựng lại docs/)
 .preserve-img/
+
+# File tạm của sync (chỉ dùng trong 1 lần chạy, không thuộc nguồn).
+# Trước đây chúng lọt vào PR sync vì không bị chặn.
+src/data/products.full.jsonl
+src/data/discovery.json
+src/data/run-stats.json
+src/data/sync-diff.json

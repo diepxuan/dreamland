@@ -116,6 +116,13 @@ jobs:
       - name: Prerender HTML tĩnh (/san-pham/<id>/, /danh-muc/<id>/)
         run: node scripts/prerender.mjs
 
+      # Gate 721 assertion — trước đây sync KHÔNG chạy bước này nên PR do bot
+      # tạo không đi qua gate (chỉ dựa vào check.yml bắt qua pull_request).
+      # Thêm tại đây để sync tự chặn trước khi mở PR, không phụ thuộc workflow
+      # khác còn trigger hay không.
+      - name: Verification gate (721 assertion)
+        run: node scripts/check.mjs
+
       - name: Diff vs trước đó
         run: node scripts/sync/diff.mjs /tmp/products-prev.json src/data/products.json src/data/sync-diff.json
 

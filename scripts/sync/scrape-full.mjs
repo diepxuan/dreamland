@@ -30,14 +30,21 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const API_BASE = 'https://dreamland.vn/wp-json/wc/store/v1';
 const WP_API_BASE = 'https://dreamland.vn/wp-json/wp/v2';
-const OUT_FILE = resolve(ROOT, 'data', 'products.json');
-const CATS_FILE = resolve(ROOT, 'data', 'categories.json');
-const STATS_FILE = resolve(ROOT, 'data', 'run-stats.json');
-const JSONL_FILE = resolve(ROOT, 'data', 'products.full.jsonl');
-const DISCOVERY_FILE = resolve(ROOT, 'data', 'discovery.json');
-const STATE_FILE = resolve(ROOT, 'data', 'sync-state.json');
-const ALLOWLIST_FILE = resolve(ROOT, 'data', 'zero-price-allowed.json');
-const KEEP_FILE = resolve(ROOT, 'data', 'keep-products.json');
+/* Dữ liệu nguồn nằm ở src/data/ (mô hình src/ ↔ docs/, PR #23).
+   Trước đây các hằng số này trỏ 'data/' ở gốc — thư mục đã bị xoá, nên
+   mỗi lần chạy script: mkdirSync TỰ TẠO LẠI data/ (lọt vào PR), đọc
+   sync-state thất bại → coi 517/517 SP là mới và cào toàn bộ ~30 phút,
+   và allowlist/keep rỗng → 71 SP giá 0 mất quyền "Liên hệ" + 4 SP keep bị
+   gỡ. Tách thành 1 hằng DATA_DIR: lần sau đổi cấu trúc chỉ sửa 1 chỗ. */
+const DATA_DIR = resolve(ROOT, 'src', 'data');
+const OUT_FILE = resolve(DATA_DIR, 'products.json');
+const CATS_FILE = resolve(DATA_DIR, 'categories.json');
+const STATS_FILE = resolve(DATA_DIR, 'run-stats.json');
+const JSONL_FILE = resolve(DATA_DIR, 'products.full.jsonl');
+const DISCOVERY_FILE = resolve(DATA_DIR, 'discovery.json');
+const STATE_FILE = resolve(DATA_DIR, 'sync-state.json');
+const ALLOWLIST_FILE = resolve(DATA_DIR, 'zero-price-allowed.json');
+const KEEP_FILE = resolve(DATA_DIR, 'keep-products.json');
 const DELAY_MS = 150; // nghỉ giữa các lần gọi API
 const CONCURRENCY = 5; // số lần gọi biến thể chạy song song
 const TIMEOUT_MS = 30000;

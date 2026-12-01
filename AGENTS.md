@@ -80,6 +80,9 @@ phải chạy lại `prerender.mjs`, không chỉ `build.mjs`.
 
 Thứ tự bắt buộc: `build.mjs` → `prerender.mjs` → `check.mjs`.
 
+Sau khi sync ảnh mới, chạy thêm `node scripts/thumbs.mjs` để sinh ảnh bìa
+600px (gate `check.mjs` đỏ nếu thiếu).
+
 ---
 
 ## 3. Trước khi commit
@@ -87,7 +90,7 @@ Thứ tự bắt buộc: `build.mjs` → `prerender.mjs` → `check.mjs`.
 ```bash
 node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
 node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
-node scripts/check.mjs              # 721 PASS, 0 FAIL
+node scripts/check.mjs              # 728 PASS, 0 FAIL
 ```
 
 Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy
@@ -220,6 +223,8 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 | `?v=` chống cache **viết tay** | Bump đồng loạt nhiều file, dễ lệch (8 trang kẹt ?v=5). Nay dùng content hash tự động |
 | Comment chứa `*/` (vd `docs/**/index.html`) | Đóng comment sớm → syntax error |
 | `Date.now()` trong prerender | `--check` lệch mỗi ngày, CI đỏ vô cớ |
+| **Script sync trỏ `data/` gốc thay `src/data/`** | Tự tạo lại `data/` lọt vào PR; sync-state không đọc được → cào lại 517/517 SP; allowlist/keep rỗng → 71 SP giá 0 mất "Liên hệ" + 4 SP keep bị gỡ. Đã xảy ra suốt từ PR #23 tới #27 |
+| **File tạm sync không bị gitignore** | `products.full.jsonl`, `discovery.json`, `run-stats.json` lọt vào PR. Đã thêm vào `.gitignore` |
 | **`rm -rf docs` khi test** | **Xoá 1.246 ảnh crawl** (output duy nhất, không sinh lại được) → production 404 toàn bộ ảnh. Đã xảy ra ở PR #26 |
 
 ---
@@ -227,7 +232,10 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 ## 12. Còn nợ
 
 - **Redirect 301 thật** từ `?sku=`/`?cat=` — hiện chỉ có canonical +
-  `replaceState` phía client. Muốn 301 cần Cloudflare Redirect Rule.
+  `replaceState` phía client. Anh đã chốt **không cần** (dùng noindex cho
+  file khuôn, canonical động đã đủ).
 - **Analytics** — chưa có, không đo được traffic và lượt bấm Zalo.
 - **Trang chính sách tải `app.js` 20 KB** — đã tối ưu bỏ `catalog.json` nhưng
   vẫn tải toàn bộ `app.js` dù chỉ cần `site.json`.
+- **Sync chưa được verify end-to-end trên CI** — sau khi sửa path phải chạy
+  thật 1 lần `workflow_dispatch` và xác nhận 0 file lạc, state cập nhật đúng.

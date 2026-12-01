@@ -7,6 +7,21 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 30/11/2026
 
+### #27 — KHẨN: khôi phục 1.246 ảnh sản phẩm bị xoá
+**Sự cố production:** PR #26 xoá toàn bộ 1.246 ảnh, live trả 404 mọi ảnh ~40
+phút.
+
+**Root cause:** khi test ngược assertion cache-bust, tôi chạy `rm -rf docs`.
+Nhưng `docs/assets/img/products/` là **output duy nhất** của ảnh crawl —
+không có bản trong `src/`, không sinh lại được từ build (chỉ `images.mjs`
+tải từ nguồn, cần mạng + ~30 phút). `PRESERVE` trong `build.mjs` chỉ cứu được
+khi `docs/` còn tồn tại lúc bắt đầu build.
+
+**Sửa:** khôi phục 1.246/1.246 từ commit trước, verify manifest + `media.src`
+khớp 100%. Thêm 2 assertion: đếm file thật trên đĩa, và mọi `media.src` phải
+có file. Ghi cạm bẫy vào `AGENTS.md` §11.
+
+
 ### #26 — Cache-bust content hash + template include + sitemap phân tầng
 Học từ PR #49 của everon (`TECHNICAL.md` §4.3, §9.2) sau khi đối chiếu 2 repo.
 

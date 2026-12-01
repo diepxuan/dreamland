@@ -205,6 +205,17 @@
      chưa có thì dùng source_url. Không hardcode tên miền nguồn ở đây —
      source_url lấy từ dữ liệu, nên giao diện không chứa link ra ngoài. */
   function localSrc(m) { return m ? (m.src || m.source_url || "") : ""; }
+  /* Ảnh bìa THU NHỎ cho thẻ sản phẩm. Ảnh gốc 1200px (109 KB trung bình) là
+     lãng phí cho ô 600×600: thumbnail 600px q68 nhẹ hơn ~70% (52 MB → 15 MB
+     cho 490 ảnh, đo bằng scripts/thumbs.mjs). Trang chi tiết VẪN dùng ảnh
+     gốc 1200px cho lightbox, nên chỉ đổi ở đây.
+     Nếu chưa có thumbnail (sync mới, chưa chạy thumbs.mjs) thì rơi về ảnh
+     gốc — không vỡ ảnh. */
+  function thumbSrc(m) {
+    var s = localSrc(m);
+    if (!s || !/\.webp$/.test(s)) return s;
+    return s.replace(/\.webp$/, "-600.webp");
+  }
   function fallbackSrc(m) {
     var s = localSrc(m);
     return m && m.source_url && m.source_url !== s ? m.source_url : "";
@@ -213,11 +224,11 @@
      lỗi cả source_url -> hiện ảnh placeholder nội bộ (không ẩn,
      không vỡ giao diện). Sản phẩm không có media thì hiện
      placeholder ngay từ đầu. */
-  function imgHTML(m, alt, extra) {
+  function imgHTML(m, alt, extra, useThumb) {
     if (!m) {
       return '<img src="' + PLACEHOLDER + '" alt="' + esc(alt) + '"' + (extra || "") + ">";
     }
-    var src = localSrc(m);
+    var src = useThumb ? thumbSrc(m) : localSrc(m);
     var fb = fallbackSrc(m);
     return '<img src="' + esc(src) + '"' +
       (fb ? ' data-fallback="' + esc(fb) + '"' : "") +
@@ -392,7 +403,7 @@
     return (
       '<article class="card">' +
       '<a href="' + esc(productUrl(p)) + '" aria-label="' + esc(p.name) + '">' +
-      imgHTML(coverM, p.name + " — " + (p.sku || p.id), ' loading="lazy" width="600" height="600"' + (isOOS(p) ? ' class="oos-img"' : "")) +
+      imgHTML(coverM, p.name + " — " + (p.sku || p.id), ' loading="lazy" width="600" height="600"' + (isOOS(p) ? ' class="oos-img"' : ""), true) +
       "</a>" +
       oos +
       '<div class="card-body">' +
