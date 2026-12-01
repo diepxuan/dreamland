@@ -1076,7 +1076,9 @@ function expectedInCategory(catId) {
   /* build.mjs sinh 11 trang tĩnh (gồm /danh-muc/ = trang Tất cả sản phẩm)
      + 1 URL cho mỗi danh mục + 1 cho mỗi SP. Suy ra từ dữ liệu để sitemap
      cập nhật theo catalog mà không phải sửa check mỗi lần sync. */
-  const expectedUrls = 11 + categories.length + products.length;
+  /* 10 trang tĩnh (danh-muc.html là file khuôn, cố ý KHÔNG trong sitemap)
+     + 1 URL /danh-muc/ + 128 danh mục + 516 SP. */
+  const expectedUrls = 10 + categories.length + products.length;
   check("sitemap.xml: " + expectedUrls + " URL (11 tĩnh + " + categories.length + " danh mục + " + products.length + " SP)", smUrls === expectedUrls, "đếm được " + smUrls);
   check("sitemap.xml: có /danh-muc/ (trang Tất cả sản phẩm)", sm.includes("<loc>https://dreamlandvn.com/danh-muc/</loc>"));
   check("sitemap.xml: có trang chủ + SP + danh mục dạng path (/san-pham/<id>/, /danh-muc/<id>/)", sm.includes("<loc>https://dreamlandvn.com/</loc>") && sm.includes("/san-pham/tp-12/</loc>") && sm.includes("/danh-muc/chan/</loc>"));
@@ -1190,6 +1192,40 @@ function expectedInCategory(catId) {
     }
     check("prerender: 645 trang đồng bộ với products.json (prerender --check)", preOk, preOk ? "" : preOut.trim().slice(0, 400));
 
+    /* ---------- Đường dẫn dữ liệu trong script sync ---------- */
+    /* PR #23 tách src/ ↔ docs/ và sửa sync.yml (16 chỗ) nhưng QUÊN script:
+       scrape-full.mjs còn trỏ 'data/' (8 chỗ) suốt nhiều ngày. Hậu quả đo
+       được: chạy script tự tạo lại data/ ở gốc (lọt vào PR), sync-state
+       không đọc được → cào lại 517/517 SP, allowlist/keep rỗng → 71 SP giá 0
+       mất quyền "Liên hệ" + 4 SP keep bị gỡ. Không assertion nào bắt.
+       Nay kiểm: script sync KHÔNG được resolve vào 'data' ở gốc repo. */
+    {
+      const syncScripts = ["scripts/sync/scrape-full.mjs", "scripts/sync/images.mjs", "scripts/sync/validate.mjs"];
+      for (const rel of syncScripts) {
+        const f = join(root, rel);
+        if (!existsSync(f)) continue;
+        const code = readFileSync(f, "utf8");
+        check(
+          "sync path: " + rel + " không trỏ data/ ở gốc repo (phải src/data/)",
+          !/resolve\(ROOT,\s*['"]data['"]/.test(code) && !/['"]data\/(products|categories|sync-state|image-manifest|zero-price|keep-products)/.test(code),
+          "còn resolve(ROOT,'data') hoặc chuỗi 'data/...'"
+        );
+      }
+      /* images.mjs prune phải dùng DOCS_ROOT — nếu dùng ROOT thì guard pass
+         nhưng đường dẫn không tồn tại → không bao giờ dọn ảnh mồ côi. */
+      const imgJs = readFileSync(join(root, "scripts/sync/images.mjs"), "utf8");
+      check(
+        "sync path: images.mjs prune dùng DOCS_ROOT (không phải ROOT)",
+        /resolve\(DOCS_ROOT,\s*old\.local_path\)/.test(imgJs) && /startsWith\(join\(DOCS_ROOT/.test(imgJs)
+      );
+      /* sync.yml phải chạy check.mjs — nếu không, PR do bot tạo không qua gate. */
+      const syncYml = readFileSync(join(root, ".github/workflows/sync.yml"), "utf8");
+      check(
+        "sync path: sync.yml có bước chạy check.mjs (PR bot không lọt gate)",
+        /run:\s*node scripts\/check\.mjs/.test(syncYml)
+      );
+    }
+
     /* ---------- ẢNH CRAWL phải tồn tại (sự cố thật đã xảy ra) ----------
        Ảnh sản phẩm là OUTPUT nằm ở docs/assets/img/products/ — không có bản
        trong src/, không sinh lại được từ build. Khi test ngược PR #26 tôi
@@ -1204,7 +1240,8 @@ function expectedInCategory(catId) {
         for (const e of readdirSync(d, { withFileTypes: true })) {
           const full = join(d, e.name);
           if (e.isDirectory()) out.push(...walkWebp(full));
-          else if (e.name.endsWith(".webp")) out.push(full);
+          /* Bỏ thumbnail -600.webp: đó là file phụ, không phải ảnh gốc. */
+          else if (e.name.endsWith(".webp") && !e.name.endsWith("-600.webp")) out.push(full);
         }
         return out;
       };
@@ -1226,6 +1263,50 @@ function expectedInCategory(catId) {
         "ảnh: mọi media.src có file thật (0 ảnh vỡ)",
         missing.length === 0,
         missing.slice(0, 3).join(", ") + (missing.length > 3 ? " +" + (missing.length - 3) : "")
+      );
+
+      /* ---------- Thumbnail 600px cho ảnh bìa ---------- */
+      /* Ảnh bìa gốc 109 KB trung bình (52 MB / 490 file) quá nặng cho ô
+         600×600. scripts/thumbs.mjs sinh bản 600px q68 nhẹ hơn ~70%.
+         Thẻ sản phẩm phải dùng bản thu nhỏ; trang chi tiết vẫn dùng gốc. */
+      const wantThumb = [];
+      for (const pr of products) {
+        const media = pr.media || [];
+        const m = media.find((x) => x.role === "cover") || media[0];
+        if (m && m.src && m.src.endsWith(".webp")) wantThumb.push(m.src.replace(/\.webp$/, "-600.webp"));
+      }
+      const missThumb = wantThumb.filter((rel) => !existsSync(join(DOCS, rel)));
+      check(
+        "ảnh: đủ " + wantThumb.length + " thumbnail 600px (ảnh bìa nhẹ hơn ~70%)",
+        missThumb.length === 0,
+        "thiếu " + missThumb.length + (missThumb.length ? ": " + missThumb.slice(0, 2).join(", ") : "")
+      );
+      /* Thẻ sản phẩm trong trang danh mục PHẢI dùng -600.webp; nếu dùng ảnh
+         gốc là mất toàn bộ lợi ích (payload gấp ~3 lần). */
+      const catPage = join(DOCS, "danh-muc", "dem", "index.html");
+      const catHtml = existsSync(catPage) ? readFileSync(catPage, "utf8") : "";
+      const cardImgs = [...catHtml.matchAll(/<article class="card">[\s\S]*?<\/article>/g)]
+        .map((m) => (m[0].match(/src="(assets\/img\/products[^"]*)"/) || [])[1])
+        .filter(Boolean);
+      check(
+        "ảnh: thẻ sản phẩm dùng thumbnail -600.webp (không tải ảnh gốc)",
+        cardImgs.length > 0 && cardImgs.every((x) => x.includes("-600.webp")),
+        "thẻ không có thumb: " + cardImgs.filter((x) => !x.includes("-600.webp")).slice(0, 2).join(", ")
+      );
+      /* Trang chi tiết phải dùng ẢNH GỐC (lightbox cần nét). */
+      const detHtml2 = existsSync(join(DOCS, "san-pham", "tp-12", "index.html"))
+        ? readFileSync(join(DOCS, "san-pham", "tp-12", "index.html"), "utf8")
+        : "";
+      /* Trang chi tiết có 2 loại ảnh: ảnh CHÍNH (phải là gốc 1200px cho
+         lightbox) và ảnh thẻ sản phẩm liên quan (dùng thumb, đúng). Nên chỉ
+         kiểm ảnh chính — id="main-img". */
+      /* src đứng TRƯỚC id="main-img" trong markup — lấy cả thẻ rồi bóc src. */
+      const mainTag = (detHtml2.match(/<img[^>]*id="main-img"[^>]*>/) || [""])[0];
+      const mainImg = (mainTag.match(/src="([^"]+)"/) || [])[1] || "";
+      check(
+        "ảnh: ảnh CHÍNH trang chi tiết dùng ảnh gốc 1200px (không phải thumbnail)",
+        mainImg.includes("assets/img/products/tp-12/cover.webp") && !mainImg.includes("-600"),
+        mainImg || "(không tìm thấy main-img)"
       );
     }
 

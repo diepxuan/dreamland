@@ -8,6 +8,12 @@
 <meta name="description" content="Tấm Bảo Vệ Đệm chính hãng DreamLand — 1 mẫu, giá niêm yết theo hãng. Nhắn Zalo đặt hàng tại showroom Đồng Hới, Quảng Bình.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://dreamlandvn.com/danh-muc/tam-bao-ve-dem/">
+<!-- FILE KHUÔN (dùng chung cho mọi URL ?cat= / ?sku=), không có nội dung
+     tĩnh — 0 thẻ sản phẩm. Trang thật nằm ở /danh-muc/<id>/ và
+     /san-pham/<id>/ (prerender). noindex để Google không index trang rỗng;
+     canonical động do app.js gán theo trang đang xem (xem setCategoryMeta /
+     setDetailMeta), nên KHÔNG đặt canonical tĩnh ở đây. -->
+<meta name="robots" content="noindex, follow">
   <!-- SEO: chia sẻ mạng xã hội + địa chỉ chuẩn + dữ liệu có cấu trúc -->
   <!-- KHÔNG đặt canonical tĩnh ở đây: file này là khuôn dùng chung cho 128
        URL danh-muc.html?cat=... — canonical tĩnh sẽ khai cả 128 danh mục là
@@ -164,7 +170,7 @@
     </div>
 
     <p class="result-count" id="result-count">Hiển thị 1 / 1 sản phẩm.</p>
-    <div class="grid" id="product-grid"><article class="card"><a href="./san-pham/tam-bao-ve-dem/" aria-label="Tấm Bảo Vệ Đệm"><img src="assets/img/products/tam-bao-ve-dem/cover.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2025/11/Tam-bao-ve-dem.jpg" alt="Tấm Bảo Vệ Đệm — tam-bao-ve-dem" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/tam-bao-ve-dem/">Tấm Bảo Vệ Đệm</a></h3><p class="sku">Mã: tam-bao-ve-dem</p><p class="price">Liên hệ</p><ul class="attrs"><li><b>Danh mục:</b> Tấm Bảo Vệ Đệm</li><li><b>Biến thể:</b> 1 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20T%E1%BA%A5m%20B%E1%BA%A3o%20V%E1%BB%87%20%C4%90%E1%BB%87m%20(M%C3%A3%3A%20tam-bao-ve-dem)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/tam-bao-ve-dem/">Xem chi tiết</a></div></div></article></div>
+    <div class="grid" id="product-grid"><article class="card"><a href="./san-pham/tam-bao-ve-dem/" aria-label="Tấm Bảo Vệ Đệm"><img src="assets/img/products/tam-bao-ve-dem/cover-600.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2025/11/Tam-bao-ve-dem.jpg" alt="Tấm Bảo Vệ Đệm — tam-bao-ve-dem" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/tam-bao-ve-dem/">Tấm Bảo Vệ Đệm</a></h3><p class="sku">Mã: tam-bao-ve-dem</p><p class="price">Liên hệ</p><ul class="attrs"><li><b>Danh mục:</b> Tấm Bảo Vệ Đệm</li><li><b>Biến thể:</b> 1 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20T%E1%BA%A5m%20B%E1%BA%A3o%20V%E1%BB%87%20%C4%90%E1%BB%87m%20(M%C3%A3%3A%20tam-bao-ve-dem)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/tam-bao-ve-dem/">Xem chi tiết</a></div></div></article></div>
     <div class="empty" id="empty-state" style="display:none">
       <p><b>Không tìm thấy sản phẩm nào phù hợp.</b></p>
       <p>Thử bỏ bớt bộ lọc hoặc tìm bằng mã sản phẩm khác. Cần tư vấn thêm, nhắn Zalo cho showroom nhé.</p>
@@ -221,7 +227,7 @@
   </div>
 </footer>
 
-<script src="assets/js/app.js?v=c93fe145fe"></script>
+<script src="assets/js/app.js?v=37dbea3dde"></script>
 <script src="assets/js/router.js?v=4322a10dc0"></script>
 </body>
 </html>

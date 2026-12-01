@@ -262,8 +262,13 @@ async function main() {
   for (const local of Object.keys(manifest.images)) {
     if (!seenLocal.has(local)) {
       const old = manifest.images[local];
-      const p = resolve(ROOT, old.local_path);
-      if (p.startsWith(join(ROOT, 'assets', 'img', 'products') + '/') && existsSync(p)) {
+      /* Ảnh sống ở DOCS_ROOT (docs/assets/...), không phải ROOT. Trước đây
+         resolve/startsWith đều dùng ROOT nên guard luôn pass nhưng đường dẫn
+         không tồn tại → code chạy "thành công" mà KHÔNG xoá gì. Hệ quả: khi
+         nguồn gỡ ảnh, file cũ ở docs/ không bao giờ bị dọn → ảnh mồ côi tích
+         tụ mãi (hiện 0 vì chưa có ảnh nào bị gỡ — lỗi chờ, không phải lỗi lộ). */
+      const p = resolve(DOCS_ROOT, old.local_path);
+      if (p.startsWith(join(DOCS_ROOT, 'assets', 'img', 'products') + '/') && existsSync(p)) {
         try { rmSync(p); } catch { /* bo qua */ }
       }
       delete manifest.images[local];

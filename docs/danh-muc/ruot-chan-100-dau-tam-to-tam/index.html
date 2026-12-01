@@ -8,6 +8,12 @@
 <meta name="description" content="Ruột chăn 100% Dâu tằm tơ tằm chính hãng DreamLand — 1 mẫu, giá niêm yết theo hãng. Nhắn Zalo đặt hàng tại showroom Đồng Hới, Quảng Bình.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="canonical" href="https://dreamlandvn.com/danh-muc/ruot-chan-100-dau-tam-to-tam/">
+<!-- FILE KHUÔN (dùng chung cho mọi URL ?cat= / ?sku=), không có nội dung
+     tĩnh — 0 thẻ sản phẩm. Trang thật nằm ở /danh-muc/<id>/ và
+     /san-pham/<id>/ (prerender). noindex để Google không index trang rỗng;
+     canonical động do app.js gán theo trang đang xem (xem setCategoryMeta /
+     setDetailMeta), nên KHÔNG đặt canonical tĩnh ở đây. -->
+<meta name="robots" content="noindex, follow">
   <!-- SEO: chia sẻ mạng xã hội + địa chỉ chuẩn + dữ liệu có cấu trúc -->
   <!-- KHÔNG đặt canonical tĩnh ở đây: file này là khuôn dùng chung cho 128
        URL danh-muc.html?cat=... — canonical tĩnh sẽ khai cả 128 danh mục là
@@ -164,7 +170,7 @@
     </div>
 
     <p class="result-count" id="result-count">Hiển thị 1 / 1 sản phẩm.</p>
-    <div class="grid" id="product-grid"><article class="card"><a href="./san-pham/ruot-chan-100-to-tam/" aria-label="Ruột Chăn 100% Tơ Tằm"><img src="assets/img/products/ruot-chan-100-to-tam/cover.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2025/08/RUOT-CHAN-TO-TAM-1.jpg" alt="Ruột Chăn 100% Tơ Tằm — ruot-chan-100-to-tam" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/ruot-chan-100-to-tam/">Ruột Chăn 100% Tơ Tằm</a></h3><p class="sku">Mã: ruot-chan-100-to-tam</p><p class="price">9.680.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Ruột chăn 100% Dâu tằm tơ tằm</li><li><b>Biến thể:</b> 1 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20Ru%E1%BB%99t%20Ch%C4%83n%20100%25%20T%C6%A1%20T%E1%BA%B1m%20(M%C3%A3%3A%20ruot-chan-100-to-tam)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/ruot-chan-100-to-tam/">Xem chi tiết</a></div></div></article></div>
+    <div class="grid" id="product-grid"><article class="card"><a href="./san-pham/ruot-chan-100-to-tam/" aria-label="Ruột Chăn 100% Tơ Tằm"><img src="assets/img/products/ruot-chan-100-to-tam/cover-600.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2025/08/RUOT-CHAN-TO-TAM-1.jpg" alt="Ruột Chăn 100% Tơ Tằm — ruot-chan-100-to-tam" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/ruot-chan-100-to-tam/">Ruột Chăn 100% Tơ Tằm</a></h3><p class="sku">Mã: ruot-chan-100-to-tam</p><p class="price">9.680.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Ruột chăn 100% Dâu tằm tơ tằm</li><li><b>Biến thể:</b> 1 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20Ru%E1%BB%99t%20Ch%C4%83n%20100%25%20T%C6%A1%20T%E1%BA%B1m%20(M%C3%A3%3A%20ruot-chan-100-to-tam)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/ruot-chan-100-to-tam/">Xem chi tiết</a></div></div></article></div>
     <div class="empty" id="empty-state" style="display:none">
       <p><b>Không tìm thấy sản phẩm nào phù hợp.</b></p>
       <p>Thử bỏ bớt bộ lọc hoặc tìm bằng mã sản phẩm khác. Cần tư vấn thêm, nhắn Zalo cho showroom nhé.</p>
@@ -221,7 +227,7 @@
   </div>
 </footer>
 
-<script src="assets/js/app.js?v=c93fe145fe"></script>
+<script src="assets/js/app.js?v=37dbea3dde"></script>
 <script src="assets/js/router.js?v=4322a10dc0"></script>
 </body>
 </html>

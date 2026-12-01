@@ -21,7 +21,7 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.540 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.551 dòng)
 │   ├── js/router.js          Router client (292 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
 │   └── templates/layout.mjs  HEADER + FOOTER dùng chung (1 nguồn)
@@ -127,9 +127,9 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 
 | Script | Dòng | Việc |
 |---|---|---|
-| `scripts/build.mjs` | 324 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
+| `scripts/build.mjs` | 326 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
 | `scripts/prerender.mjs` | 472 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.456 dòng | **721 assertion** — gate bắt buộc. |
+| `scripts/check.mjs` | 1.537 dòng | **728 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 721 assertion
+node scripts/check.mjs              # 6. gate 728 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -290,6 +290,20 @@ thì mất khả năng bust cache. Giải pháp đúng là **hash tự động t
 - **Không** gắn `?v=` cho ảnh sản phẩm: hàng nghìn file, có ETag riêng.
 - `check.mjs` kiểm hash **giống nhau giữa mọi trang** và **khớp sha1 thật**.
 
+### 3.6b Ảnh bìa thu nhỏ (`scripts/thumbs.mjs`)
+
+Ảnh bìa gốc 1200px nặng **109 KB trung bình** (52,2 MB cho 490 file) — gấp
+~4,5 lần everon. Nhưng thẻ sản phẩm chỉ hiện **600×600**.
+
+`scripts/thumbs.mjs` sinh thêm `cover-600.webp` (q68) cạnh ảnh gốc:
+- **52,2 MB → 15,4 MB** (giảm 70%)
+- Payload trang danh mục Đệm: **1,83 MB → 0,57 MB** (giảm 69%)
+- Ảnh gốc 1200px **vẫn giữ** cho trang chi tiết (lightbox cần nét)
+- Cắt từ file đã có, **không tải lại mạng** → chạy được bất cứ lúc nào
+
+Trong `app.js`: `thumbSrc()` đổi `.webp` → `-600.webp`; `imgHTML(..., true)`
+dùng thumb cho thẻ, `false` (mặc định) cho trang chi tiết.
+
 ### 3.7 Template include (`src/templates/layout.mjs`)
 
 Trước đây header (1.603 B) + footer (1.501 B) **copy-paste 12 lần**. Sửa 1 chi
@@ -332,7 +346,7 @@ include), không phải `src/` — `src/` không còn nội dung đó.
 
 ---
 
-## 4. Gate `check.mjs` — 721 assertion
+## 4. Gate `check.mjs` — 728 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.
