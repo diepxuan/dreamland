@@ -1245,6 +1245,20 @@ function expectedInCategory(catId) {
         check("sync: validate.mjs chạy được trên dữ liệu thật", false, String(e.message || e).slice(0, 120));
       }
 
+      /* Retry mạng: runner GitHub hay "fetch failed" chập chờn — 1 request
+         fail cả 3 lần là chặn toàn bộ sync (gặp thật 01/12/2026). Phải có
+         NET_RETRIES lớn hơn RETRIES và backoff luỹ thừa cho lỗi mạng. */
+      const scrapeJs = readFileSync(join(root, "scripts/sync/scrape-full.mjs"), "utf8");
+      check(
+        "sync: scrape-full có retry riêng cho lỗi mạng (NET_RETRIES > RETRIES)",
+        /const NET_RETRIES = \d+/.test(scrapeJs) &&
+          /attempt <= NET_RETRIES/.test(scrapeJs) &&
+          /fetch failed\|ECONNRESET/.test(scrapeJs)
+      );
+      const nret = Number((scrapeJs.match(/const NET_RETRIES = (\d+)/) || [])[1] || 0);
+      const ret = Number((scrapeJs.match(/const RETRIES = (\d+)/) || [])[1] || 0);
+      check("sync: NET_RETRIES (" + nret + ") > RETRIES (" + ret + ")", nret > ret);
+
       /* sync.yml phải chạy check.mjs — nếu không, PR do bot tạo không qua gate. */
       const syncYml = readFileSync(join(root, ".github/workflows/sync.yml"), "utf8");
       check(

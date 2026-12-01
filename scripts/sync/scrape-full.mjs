@@ -49,6 +49,8 @@ const DELAY_MS = 150; // nghỉ giữa các lần gọi API
 const CONCURRENCY = 5; // số lần gọi biến thể chạy song song
 const TIMEOUT_MS = 30000;
 const RETRIES = 3;
+/* Lỗi mạng cần kiên nhẫn hơn lỗi HTTP: runner GitHub hay bị chập chờn. */
+const NET_RETRIES = 6;
 
 const args = process.argv.slice(2);
 const argVal = (name, def) => {
@@ -126,7 +128,10 @@ function stripHtml(s) {
 
 async function fetchJson(url) {
   let lastErr;
-  for (let attempt = 1; attempt <= RETRIES; attempt++) {
+  /* Chạy tới NET_RETRIES (số lớn hơn); lỗi HTTP sẽ tự break sớm ở RETRIES
+     bằng biến `attempt` bên dưới. Trước đây vòng lặp chỉ tới RETRIES nên
+     NET_RETRIES không bao giờ có tác dụng. */
+  for (let attempt = 1; attempt <= NET_RETRIES; attempt++) {
     try {
       apiCalls++;
       const ctrl = new AbortController();
@@ -148,7 +153,17 @@ async function fetchJson(url) {
     } catch (err) {
       lastErr = err;
       if (err.message.includes('BLOCKED')) throw err;
-      if (attempt < RETRIES) await sleep(DELAY_MS * attempt * 5);
+      /* Lỗi mạng ("fetch failed", ECONNRESET, ETIMEDOUT, abort) hay chập chờn
+         trên runner GitHub — đã gặp thật 01/12/2026: đồng bộ 516 SP thì 1
+         request fail cả 3 lần rồi ném `fetch failed`, chặn toàn bộ sync dù
+         nguồn vẫn 200 OK từ máy khác. Backoff luỹ thừa + nhiều lần thử hơn
+         cho lỗi mạng (HTTP status đã xử lý riêng ở trên). */
+      const isNet = /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|aborted|network/i.test(String(err.message || ''));
+      if (attempt < (isNet ? NET_RETRIES : RETRIES)) {
+        const wait = isNet ? 2000 * Math.pow(2, attempt - 1) : DELAY_MS * attempt * 5;
+        if (isNet) console.log(`  [mạng] ${err.message} — đợi ${wait / 1000}s rồi thử lại (${attempt}/${NET_RETRIES})`);
+        await sleep(wait);
+      }
     }
   }
   throw lastErr;
