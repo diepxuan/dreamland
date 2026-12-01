@@ -1368,6 +1368,36 @@ function expectedInCategory(catId) {
         /<meta name="description" content="[^"]*Chăn Lông Chồn[^"]*"/.test(pHtml)
     );
 
+    /* Trang prerender là trang THẬT — phải được index. File khuôn có noindex
+       (đúng), nhưng prerender sinh TỪ template đó nên PHẢI strip. Sự cố thật
+       01/12/2026: quên strip → 644 trang bị Google loại ("Excluded by
+       noindex tag" trong Search Console). */
+    check(
+      "prerender: trang SP KHÔNG có meta robots noindex (phải được index)",
+      !/name="robots"/i.test(pHtml)
+    );
+    {
+      const catPr = join(DOCS, "danh-muc", "dem", "index.html");
+      const catPrHtml = existsSync(catPr) ? readFileSync(catPr, "utf8") : "";
+      check("prerender: trang danh mục KHÔNG có meta robots noindex", !/name="robots"/i.test(catPrHtml));
+      /* Ngược lại: FILE KHUÔN phải có noindex — nếu xoá thì Google index
+         trang rỗng 0 thẻ (lý do ban đầu của PR #28). */
+      const tplDetail = readFileSync(join(DOCS, "san-pham.html"), "utf8");
+      const tplCat = readFileSync(join(DOCS, "danh-muc.html"), "utf8");
+      check(
+        "khuôn: san-pham.html + danh-muc.html PHẢI có noindex (trang rỗng)",
+        /name="robots"[^>]*noindex/i.test(tplDetail) && /name="robots"[^>]*noindex/i.test(tplCat)
+      );
+      /* prerender phải strip cho CẢ 2 template. */
+      const preJs = readFileSync(join(root, "scripts/prerender.mjs"), "utf8");
+      check(
+        "prerender: stripNoindex() áp cho CẢ template chi tiết + danh mục",
+        /stripNoindex/.test(preJs) &&
+          /stripNoindex\(readFileSync\(join\(DOCS,\s*["']san-pham\.html/.test(preJs) &&
+          /stripNoindex\(readFileSync\(join\(DOCS,\s*["']danh-muc\.html/.test(preJs)
+      );
+    }
+
     const cDir = join(DOCS, "danh-muc", "dem", "index.html");
     const cHtml = existsSync(cDir) ? readFileSync(cDir, "utf8") : "";
     const cCards = (cHtml.match(/<article class="card">/g) || []).length;

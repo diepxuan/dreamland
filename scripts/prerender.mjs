@@ -44,8 +44,16 @@ const siteJson = JSON.parse(readFileSync(join(SRC, "data/site.json"), "utf8"));
    asset) — KHÔNG đọc từ src/, nếu đọc src/ thì 645 trang prerender sẽ thiếu
    ?v= và khách bị cache CSS/JS cũ tới 4 giờ sau deploy.
    Đây cũng là lý do build.mjs PHẢI chạy trước prerender.mjs. */
-const TEMPLATE_DETAIL = readFileSync(join(DOCS, "san-pham.html"), "utf8");
-const TEMPLATE_CATEGORY = readFileSync(join(DOCS, "danh-muc.html"), "utf8");
+/* Template là FILE KHUÔN dùng chung cho mọi URL ?sku=/?cat=. Nó mang
+   `<meta name="robots" content="noindex, follow">` để Google không index
+   trang rỗng — nhưng 645 trang prerender sinh TỪ template này là trang THẬT,
+   phải được index. Nếu không strip, toàn bộ sản phẩm + danh mục bị noindex
+   (sự cố thật 01/12/2026: 644 trang bị Google loại, phát hiện qua Search
+   Console "Excluded by noindex tag"). */
+const stripNoindex = (html) =>
+  html.replace(/[ \t]*<meta[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex[^"']*["'][^>]*>\s*\n?/gi, "");
+const TEMPLATE_DETAIL = stripNoindex(readFileSync(join(DOCS, "san-pham.html"), "utf8"));
+const TEMPLATE_CATEGORY = stripNoindex(readFileSync(join(DOCS, "danh-muc.html"), "utf8"));
 
 /* ---------- DOM shim tối giản ---------- */
 /* Bắt chước đủ để app.js chạy: innerHTML lưu chuỗi, getElementById trả
