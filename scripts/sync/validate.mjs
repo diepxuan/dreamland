@@ -17,6 +17,12 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+/* Ảnh crawl là OUTPUT nằm ở docs/ (mô hình src/ ↔ docs/, PR #23). Manifest
+   và products.json là NGUỒN ở src/data/. Trước đây file ảnh được kiểm bằng
+   resolve(ROOT, m.src) — trong khi ảnh thật ở DOCS_ROOT → validate báo
+   "1246 file ảnh không tồn tại" và CHẶN MỌI LẦN SYNC (phát hiện khi chạy
+   workflow_dispatch 01/12/2026, sau PR #28). */
+const DOCS_ROOT = resolve(ROOT, 'docs');
 
 const argv = process.argv.slice(2);
 const file = argv.find((a) => !a.startsWith('--')) ?? 'src/data/products.json';
@@ -170,7 +176,7 @@ if (manifestFile) {
           const e = entries[m.src];
           if (!e) { missing++; continue; }
           if (e.source_url !== m.source_url) { mismatch++; errors.push(`${p.id}: manifest source_url của ${m.src} khác media.source_url`); }
-          if (!existsSync(resolve(ROOT, m.src))) { missingFile++; errors.push(`${p.id}: file ảnh tự lưu không tồn tại: ${m.src}`); }
+          if (!existsSync(resolve(DOCS_ROOT, m.src))) { missingFile++; errors.push(`${p.id}: file ảnh tự lưu không tồn tại: ${m.src}`); }
         }
       }
       let orphans = 0;
