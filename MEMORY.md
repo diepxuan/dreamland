@@ -306,11 +306,24 @@ Dọn theo `gh pr list --state merged`, KHÔNG dùng `git branch --merged`
    `site.json` + `categories.json`.
 3. ~~Redirect 301~~ → **anh đã chốt không cần** (noindex + canonical động đủ).
 
-### [ ] P2-4. Sync chưa verify end-to-end trên CI
+### ✅ ĐÃ VERIFY — P2-4. Sync end-to-end trên CI
 
-Sau khi merge #28, **phải chạy thật 1 lần `workflow_dispatch`** và xác nhận:
-- Không sinh `data/` ở gốc
-- `sync-state.json` cập nhật đúng (không phải 517/517 cào lại)
-- PR bot tạo đi qua gate 729 assertion
+**Kết quả 01/12/2026** — chạy `workflow_dispatch` 3 lần, phát hiện thêm **2 bug
+mà gate không bắt được**:
 
-Everon cũng đang chờ việc tương tự ở MEMORY.md §9.1 của họ.
+| Lần | Kết quả | Bug phát hiện |
+|---|---|---|
+| 1 | FAIL | `validate.mjs` kiểm ảnh qua `ROOT` thay `DOCS_ROOT` → báo 1.246 ảnh "không tồn tại" → chặn mọi sync (sửa ở PR #29) |
+| 2 | FAIL | `fetch failed` giữa lúc cào: RETRIES=3 + 750ms backoff không đủ cho lỗi mạng runner (sửa ở PR #30) |
+| 3 | ✅ **SUCCESS** | — |
+
+Bằng chứng lần 3:
+- Ghi `src/data/products.json` + `sync-state.json` (**không** tạo `data/` ở gốc)
+- **"0/517 SP thay đổi, dùng lại 517"** — incremental hoạt động
+- "TẤT CẢ KIỂM TRA ĐẠT" trong step Verification gate
+- PR #31 tạo sạch: 5 file, chỉ `synced_at` + `lastmod` + categories (đã đóng vì
+  không có thay đổi thật)
+
+**Bài học quan trọng nhất:** gate 733 assertion xanh suốt 2 lần sync hỏng.
+Assertion kiểm **chuỗi** (`includes('data/')`) không đủ — phải **chạy thật**
+script và kiểm output. Đó là lý do bước "chạy CI thật sau merge" tồn tại.

@@ -5,6 +5,35 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ---
 
+## 01/12/2026
+
+### #28–#30 — Sửa toàn bộ tồn đọng từ review MEMORY.md + 2 bug phát hiện khi chạy CI
+
+**#28** — sửa 6 mục review: P0-1 (`scrape-full.mjs` 8 path `data/` → `src/data/`),
+P0-2 (`images.mjs` prune dùng `DOCS_ROOT`), P0-3 (`sync.yml` thêm gate), P1-1
+(`noindex` 2 file khuôn + bỏ khỏi sitemap), P1-2 (`scripts/thumbs.mjs`: 490 ảnh
+bìa 600px, 52,2 → 15,4 MB, −70%), P2-1 (CHANGELOG #27).
+
+**#29 KHẨN** — phát hiện khi chạy `workflow_dispatch` lần 1: `validate.mjs` kiểm
+file ảnh qua `ROOT` thay `DOCS_ROOT` → báo **1.246 ảnh "không tồn tại"** →
+**chặn mọi lần sync**. Gate cũ chỉ kiểm chuỗi `'data/'`, không kiểm đường dẫn
+ảnh.
+
+**#30** — phát hiện ở lần chạy thứ 2: `fetch failed` giữa lúc cào 517 SP.
+`RETRIES=3` + backoff 750ms không đủ cho lỗi mạng chập chờn của runner GitHub.
+Thêm `NET_RETRIES=6` + backoff luỹ thừa 2→32s, sửa bound vòng lặp (nếu chỉ
+tăng hằng số mà không sửa `attempt <= RETRIES` thì không bao giờ đạt tới).
+
+**Lần chạy thứ 3: SUCCESS.** Ghi đúng `src/data/`, "0/517 SP thay đổi, dùng lại
+517" (incremental hoạt động), gate pass, PR #31 tạo sạch (5 file, chỉ timestamp
+— đã đóng).
+
+**Bài học:** gate 733 assertion xanh suốt 2 lần sync hỏng. Assertion kiểm
+**chuỗi** không đủ — phải **chạy thật** script và kiểm output. Đó là lý do phải
+chạy CI thật sau merge, không chỉ tin gate.
+
+---
+
 ## 30/11/2026
 
 ### #27 — KHẨN: khôi phục 1.246 ảnh sản phẩm bị xoá
