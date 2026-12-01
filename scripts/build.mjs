@@ -83,9 +83,9 @@ const siteLastmod = String(syncState.last_run_at || "").slice(0, 10) || "2026-11
 
 const STATIC_PAGES = [
   ["index.html", "1.0"],
-  /* danh-muc.html và san-pham.html là FILE KHUÔN (0 thẻ SP, không
-     canonical) — KHÔNG đưa vào sitemap để không mời Google index trang rỗng.
-     Chúng vẫn tồn tại vì URL cũ ?cat=/?sku= trỏ tới, nhưng có noindex. */
+  /* danh-muc/ là trang thật (prerender). KHÔNG còn danh-muc.html /
+     san-pham.html — 2 file khuôn đã chuyển vào src/templates/ và không
+     publish, nên URL cũ ?cat=/?sku= trả 404 (đúng ý đồ). */
   ["danh-muc/", "0.9"],
   ["he-thong-cua-hang.html", "0.7"],
   ["huong-dan-mua-hang.html", "0.6"],
@@ -276,7 +276,12 @@ function versionAssets(html) {
   return out;
 }
 
-/* favicon + 12 trang HTML — HTML đi qua versionAssets() để gắn ?v= */
+/* favicon + 10 trang HTML — HTML đi qua versionAssets() để gắn ?v=.
+   `src/templates/page-detail.html` và `page-category.html` KHÔNG được publish:
+   chúng chỉ là khuôn cho prerender sinh 645 trang thật. Trước đây 2 file này
+   nằm ở src/ và được chép ra docs/ → tồn tại 2 URL khuôn rỗng phải noindex.
+   Nay xoá hẳn: URL cũ `san-pham.html?sku=` / `danh-muc.html?cat=` trả 404
+   (anh chốt: link cũ không cần giữ, canonical + sitemap đã trỏ URL mới). */
 for (const f of readdirSync(SRC)) {
   if (f.endsWith(".html")) {
     writeFileSync(join(DOCS, f), versionAssets(applyIncludes(readFileSync(join(SRC, f), "utf8"))));

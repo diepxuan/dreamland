@@ -40,11 +40,14 @@ function walk(dir, out) {
 const SRC = join(root, "src");
 const DOCS = join(root, "docs");
 const relPath = (f) => f.slice(root.length + 1).split("\\").join("/");
-/* san-pham/ và danh-muc/ là 644 trang SINH TỰ ĐỘNG bởi scripts/prerender.mjs
-   — không kiểm tĩnh từng trang ở đây (sẽ nhân 644× các check template), mà
-   kiểm riêng bằng khối "Prerender" bên dưới. Kiểm tĩnh chỉ chạy trên 12 file
-   template gốc. */
-const GENERATED_DIRS = ["san-pham/", "danh-muc/"];
+/* san-pham/ và danh-muc/ là 645 trang SINH TỰ ĐỘNG bởi scripts/prerender.mjs
+   — không kiểm tĩnh từng trang ở đây (sẽ nhân 645× các check template), mà
+   kiểm riêng bằng khối "Prerender" bên dưới.
+   src/templates/ chứa KHUÔN (page-detail.html, page-category.html) — cũng
+   không kiểm tĩnh như 1 trang: chúng không có header/footer (còn marker
+   @include), không publish, chỉ dùng để sinh 645 trang. Kiểm template riêng
+   ở khối "Prerender". */
+const GENERATED_DIRS = ["san-pham/", "danh-muc/", "src/templates/"];
 const files = walk(SRC, []).filter((f) => {
   const rel = relPath(f);
   return (
@@ -194,8 +197,8 @@ for (const f of files.filter((x) => x.endsWith(".html"))) {
 const indexHtml = readFileSync(join(SRC, "index.html"), "utf8");
 check("trang chủ: không còn mục Danh mục sản phẩm (cat-title / category-grid)", !indexHtml.includes('id="cat-title"') && !indexHtml.includes('id="category-grid"'));
 check("trang chủ: không còn link Trang chủ (mục này đã bỏ khỏi nav, logo vẫn link index)", !indexHtml.includes('data-nav="home"'));
-const catHtmlFile = readFileSync(join(SRC, "danh-muc.html"), "utf8");
-const detailHtmlFile = readFileSync(join(SRC, "san-pham.html"), "utf8");
+const catHtmlFile = readFileSync(join(SRC, "templates/page-category.html"), "utf8");
+const detailHtmlFile = readFileSync(join(SRC, "templates/page-detail.html"), "utf8");
 check("trang danh mục / chi tiết: không active tĩnh, JS tự set Sản phẩm active", !catHtmlFile.includes('class="active"') && !detailHtmlFile.includes('class="active"'));
 const appJs = readFileSync(join(SRC, "assets/js/app.js"), "utf8");
 check("app.js vẽ địa điểm từ site.locations", appJs.includes("[data-locations]") && appJs.includes("site.locations") && appJs.includes("locationsHTML"));
@@ -339,14 +342,24 @@ check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && ro
   const lay = readFileSync(join(SRC, "templates/layout.mjs"), "utf8");
   check("template: layout.mjs định nghĩa HEADER + FOOTER + FOOTER_404",
     lay.includes("export const HEADER") && lay.includes("export const FOOTER") && lay.includes("export const FOOTER_404"));
+  /* `files` KHÔNG gồm src/templates/ (bị loại bởi GENERATED_DIRS) — nên đây
+     là 10 trang publish + 2 khuôn prerender phải kiểm riêng. */
   const htmlFiles = files.filter((x) => x.endsWith(".html"));
+  const PAGE_TEMPLATES = [
+    join(SRC, "templates/page-detail.html"),
+    join(SRC, "templates/page-category.html"),
+  ];
+  const inclFiles = htmlFiles.concat(PAGE_TEMPLATES);
+  check("template: đủ 12 file HTML (10 trang publish + 2 khuôn prerender)",
+    htmlFiles.length === 10 && PAGE_TEMPLATES.every((f) => existsSync(f)),
+    "publish=" + htmlFiles.length);
   check("template: cả 12 file HTML dùng @include header",
-    htmlFiles.length === 12 && htmlFiles.every((f) => /<!--\s*@include header\s*-->/.test(readFileSync(f, "utf8"))));
+    inclFiles.length === 12 && inclFiles.every((f) => /<!--\s*@include header\s*-->/.test(readFileSync(f, "utf8"))));
   check("template: cả 12 file HTML dùng @include footer(/404)",
-    htmlFiles.every((f) => /<!--\s*@include footer(404)?\s*-->/.test(readFileSync(f, "utf8"))));
+    inclFiles.every((f) => /<!--\s*@include footer(404)?\s*-->/.test(readFileSync(f, "utf8"))));
   /* Không file src nào được chứa <header> trực tiếp (copy-paste lại). */
   check("template: không file src/HTML nào copy-paste <header> trực tiếp",
-    htmlFiles.every((f) => !/<header[\s>]/.test(readFileSync(f, "utf8"))));
+    inclFiles.every((f) => !/<header[\s>]/.test(readFileSync(f, "utf8"))));
 }
 
 /* ---------- Sitemap phân tầng priority ---------- */
@@ -413,18 +426,22 @@ check(
   "app.js: phơi closeDrawerIfOpen cho router",
   appJs.includes("function closeDrawerIfOpen") && appJs.includes("closeDrawerIfOpen: closeDrawerIfOpen")
 );
-/* Chuẩn hoá URL cũ → URL path (redirect phía client). */
+/* ---------- URL cũ ?sku= / ?cat= đã BỎ HOÀN TOÀN ----------
+   Anh chốt: không cần giữ link cũ. 2 file khuôn chuyển vào src/templates/
+   (không publish) → URL cũ trả 404; app.js chỉ đọc id từ path.
+   Assertion dưới đây chặn tái xuất hiện: không code nào được đọc query
+   sku/cat nữa (nếu ai thêm lại, gate đỏ ngay). */
 check(
-  "router.js: chuẩn hoá ?sku= → /san-pham/<id>/ và ?cat= → /danh-muc/<id>/",
-  routerJs.includes("canonicalizeLegacyUrl") && routerJs.includes("san-pham/") && routerJs.includes("danh-muc/")
+  "URL cũ: app.js KHÔNG đọc ?sku= / ?cat= (chỉ đọc từ path)",
+  !/params\.get\(["']sku["']\)/.test(appJs) && !/params\.get\(["']cat["']\)/.test(appJs)
 );
 check(
-  "router.js: chuẩn hoá dùng replaceState (không thêm history entry)",
-  /canonicalizeLegacyUrl[\s\S]{0,2000}replaceState/.test(routerJs)
+  "URL cũ: router.js KHÔNG còn canonicalizeLegacyUrl",
+  !routerJs.includes("canonicalizeLegacyUrl")
 );
 check(
-  "router.js: giữ nguyên URL tìm kiếm ?q= (canonical đã gộp, không redirect)",
-  routerJs.includes('p.get("q")')
+  "URL cũ: router.js KHÔNG còn tham chiếu sku/cat trong URL",
+  !/"sku"|'sku'|\?sku=/.test(routerJs) && !/"cat"|'cat'|\?cat=/.test(routerJs)
 );
 /* app.js phải phơi reboot để router gọi lại render sau mỗi lần đổi <main>. */
 check("app.js: phơi DreamLandUI.reboot cho router", appJs.includes("reboot: reboot") && appJs.includes("function reboot()"));
@@ -590,7 +607,7 @@ function makeHead() {
   return head;
 }
 
-function makeEnv({ page, search, failProductFile }) {
+function makeEnv({ page, search, pathname, failProductFile }) {
   MiniElement.registry = {};
   const byId = {};
   const doc = {
@@ -609,7 +626,9 @@ function makeEnv({ page, search, failProductFile }) {
     console,
     URLSearchParams,
     document: doc,
-    location: { search: search || "", pathname: "/" }
+    /* pathname phải truyền được: app.js nay CHỈ đọc id từ path
+       (/san-pham/<id>/, /danh-muc/<id>/) — URL cũ ?sku=/?cat= đã bỏ. */
+    location: { search: search || "", pathname: pathname || "/" }
   };
   sandbox.window = sandbox;
   sandbox.window.__ROOT__ = "./";
@@ -800,7 +819,7 @@ function expectedInCategory(catId) {
   return products.filter((p) => (p.category_ids || []).some((id) => ids.has(id))).length;
 }
 {
-  const { byId } = makeEnv({ page: "category", search: "?cat=dem" });
+  const { byId } = makeEnv({ page: "category", pathname: "/danh-muc/dem/" });
   await tick(300);
   const nDem = expectedInCategory("dem");
   check("danh mục Đệm: " + nDem + " sản phẩm", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === nDem, "đếm được " + (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length);
@@ -808,13 +827,13 @@ function expectedInCategory(catId) {
   check("danh mục Đệm: có chip danh mục con (Đệm Bông các loại)", byId["subcat-row"].innerHTML.includes("Đệm Bông các loại"));
 }
 {
-  const { byId } = makeEnv({ page: "category", search: "?cat=dem-bong-cac-loai" });
+  const { byId } = makeEnv({ page: "category", pathname: "/danh-muc/dem-bong-cac-loai/" });
   await tick(300);
   const nDemBong = expectedInCategory("dem-bong-cac-loai");
   check("danh mục Đệm Bông các loại: " + nDemBong + " sản phẩm (cả danh mục con)", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === nDemBong);
 }
 {
-  const { byId } = makeEnv({ page: "category", search: "?cat=bo-suu-tap" });
+  const { byId } = makeEnv({ page: "category", pathname: "/danh-muc/bo-suu-tap/" });
   await tick(300);
   const nBST = expectedInCategory("bo-suu-tap");
   check("danh mục Bộ sưu tập: " + nBST + " sản phẩm", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === nBST);
@@ -827,7 +846,7 @@ function expectedInCategory(catId) {
 
 /* Trang chi tiết tp-12 */
 {
-  const { byId, sandbox, doc } = makeEnv({ page: "detail", search: "?sku=tp-12" });
+  const { byId, sandbox, doc } = makeEnv({ page: "detail", pathname: "/san-pham/tp-12/" });
   await tick(300);
   const box = byId["product-detail"];
   check("chi tiết: render tp-12", box.innerHTML.includes("TP 12"));
@@ -878,7 +897,7 @@ function expectedInCategory(catId) {
 
 /* Trang chi tiết chan-long-chon (9 ảnh, 1 biến thể) */
 {
-  const { byId } = makeEnv({ page: "detail", search: "?sku=chan-long-chon" });
+  const { byId } = makeEnv({ page: "detail", pathname: "/san-pham/chan-long-chon/" });
   await tick(300);
   const box = byId["product-detail"];
   check("chan-long-chon: render, giá 4.260.000đ", box.innerHTML.includes("Chăn Lông Chồn") && box.innerHTML.includes("4.260.000đ"));
@@ -910,7 +929,7 @@ function expectedInCategory(catId) {
     const vs = fx.variants;
     /* matchVariant chọn biến thể khớp giá SP làm mặc định. */
     const dflt = vs.find((v) => v.price.amount === fx.price.amount) || vs[0];
-    const { byId, doc } = makeEnv({ page: "detail", search: "?sku=" + fx.id });
+    const { byId, doc } = makeEnv({ page: "detail", pathname: "/san-pham/" + fx.id + "/" });
     await tick(300);
     const box = byId["product-detail"];
     const dfltTxt = dflt.price.amount.toLocaleString("vi-VN") + "đ";
@@ -933,7 +952,7 @@ function expectedInCategory(catId) {
 
 /* Trang chi tiết hqb-05 (2 trục: Bộ sản phẩm + Kích thước) */
 {
-  const { byId, doc } = makeEnv({ page: "detail", search: "?sku=hqb-05" });
+  const { byId, doc } = makeEnv({ page: "detail", pathname: "/san-pham/hqb-05/" });
   await tick(300);
   const box = byId["product-detail"];
   check("hqb-05: có cả 2 hàng chọn (bộ sản phẩm + kích thước)", box.innerHTML.includes("Chọn bộ sản phẩm") && box.innerHTML.includes("Chọn kích thước"));
@@ -950,21 +969,21 @@ function expectedInCategory(catId) {
 
 /* Trang chi tiết giá 0 + hết hàng + không ảnh */
 {
-  const { byId } = makeEnv({ page: "detail", search: "?sku=goi-tua-theu-dreamland-01" });
+  const { byId } = makeEnv({ page: "detail", pathname: "/san-pham/goi-tua-theu-dreamland-01/" });
   await tick(300);
   const box = byId["product-detail"];
   check("goi-tua-theu-01: giá hiện Liên hệ, không có giá đúng 0đ", box.innerHTML.includes('<p class="detail-price">Liên hệ</p>') && !/>0đ</.test(box.innerHTML));
   check("goi-tua-theu-01: 1 biến thể nên không có bảng giá", !box.innerHTML.includes("Bảng giá theo biến thể"));
 }
 {
-  const { byId } = makeEnv({ page: "detail", search: "?sku=ruot-goi-mat" });
+  const { byId } = makeEnv({ page: "detail", pathname: "/san-pham/ruot-goi-mat/" });
   await tick(300);
   const box = byId["product-detail"];
   check("ruot-goi-mat: có nhãn Hết hàng", box.innerHTML.includes("Hết hàng"));
   check("ruot-goi-mat: giá hiện Liên hệ (biến thể giá 0)", box.innerHTML.includes('<p class="detail-price">Liên hệ</p>') && !/>0đ</.test(box.innerHTML));
 }
 {
-  const { byId } = makeEnv({ page: "detail", search: "?sku=chan-mat-03-2" });
+  const { byId } = makeEnv({ page: "detail", pathname: "/san-pham/chan-mat-03-2/" });
   await tick(300);
   const box = byId["product-detail"];
   check("chan-mat-03-2 (không ảnh): thư viện hiện placeholder, không có nút chuyển ảnh", box.innerHTML.includes("data:image/svg+xml") && !box.innerHTML.includes('data-gal="prev"'));
@@ -973,12 +992,12 @@ function expectedInCategory(catId) {
 
 /* Trang chi tiết mã không tồn tại + tìm theo SKU */
 {
-  const { byId } = makeEnv({ page: "detail", search: "?sku=KHONGCO" });
+  const { byId } = makeEnv({ page: "detail", pathname: "/san-pham/KHONGCO/" });
   await tick(300);
   check("chi tiết: mã lạ hiện trang không tìm thấy", byId["not-found"].style.display === "block");
 }
 {
-  const { sandbox } = makeEnv({ page: "detail", search: "?sku=TP%20%E2%80%93%2012" });
+  const { sandbox } = makeEnv({ page: "detail", pathname: "/san-pham/TP%20%E2%80%93%2012/" });
   await tick(300);
   const ui = sandbox.window.DreamLandUI;
   check("tìm SP: theo SKU 'TP – 12' ra tp-12", ui.findProduct(products, "TP – 12") && ui.findProduct(products, "TP – 12").id === "tp-12");
@@ -1129,20 +1148,10 @@ function expectedInCategory(catId) {
       check("SEO 404: noindex, không cần OG/canonical", src.includes('name="robots" content="noindex"') && !src.includes('property="og:title"'));
       continue;
     }
-    /* 2 file khuôn dùng chung (san-pham.html cho 516 SP, danh-muc.html cho
-       128 danh mục) CỐ Ý không có canonical tĩnh: canonical tĩnh sẽ khai mọi
-       URL ?sku=/?cat= là bản trùng của 1 trang. Canonical của 2 file này do
-       app.js ghi theo trang đang xem — kiểm ở khối "SEO động" bên dưới. */
-    const DYN_TEMPLATES = { "san-pham.html": "setDetailMeta", "danh-muc.html": "setCategoryMeta" };
-    if (DYN_TEMPLATES[rel]) {
-      check(
-        "SEO " + rel + ": KHÔNG có canonical tĩnh (JS ghi theo " + DYN_TEMPLATES[rel] + ")",
-        !/rel="canonical"/.test(src),
-        "canonical tĩnh sẽ gộp mọi URL ?sku=/?cat= thành 1 trang"
-      );
-    } else {
-      check("SEO " + rel + ": canonical tới dreamlandvn.com", src.includes('rel="canonical" href="' + SELF) && !/rel="canonical" href="https:\/\/(?!dreamlandvn)/.test(src));
-    }
+    /* 2 file khuôn đã chuyển vào src/templates/ và KHÔNG publish (URL cũ
+       ?sku=/?cat= trả 404) — nên không còn trong vòng lặp này. Mọi file HTML
+       còn lại đều là trang thật, PHẢI có canonical tĩnh. */
+    check("SEO " + rel + ": canonical tới dreamlandvn.com", src.includes('rel="canonical" href="' + SELF) && !/rel="canonical" href="https:\/\/(?!dreamlandvn)/.test(src));
     check("SEO " + rel + ": og:title + og:description + og:image 1200×630", src.includes('property="og:title"') && src.includes('property="og:description"') && src.includes('property="og:image" content="' + ogImg + '"') && src.includes('property="og:image:width" content="1200"'));
     check("SEO " + rel + ": twitter:card summary_large_image", src.includes('name="twitter:card" content="summary_large_image"') && src.includes('name="twitter:image" content="' + ogImg + '"'));
     check("SEO " + rel + ": JSON-LD Organization có 2 LocalBusiness", (src.match(/"@type":\s*"LocalBusiness"/g) || []).length === 2 && src.includes('"@type": "Organization"'));
@@ -1155,7 +1164,7 @@ function expectedInCategory(catId) {
 
 /* SEO động: trang chi tiết cập nhật meta + JSON-LD theo SP đang xem. */
 {
-  const { byId } = makeEnv({ page: "detail", search: "?sku=chan-long-chon" });
+  const { byId } = makeEnv({ page: "detail", pathname: "/san-pham/chan-long-chon/" });
   await tick(300);
   const prodRaw = byId["ld-product"] ? byId["ld-product"].textContent : "";
   let prod = null;
@@ -1170,7 +1179,7 @@ function expectedInCategory(catId) {
   try { crumb = JSON.parse(crumbRaw); } catch {}
   check("SEO động: BreadcrumbList 4 bậc (Trang chủ/Chăn/Chăn lông chồn/SP)", !!crumb && crumb.itemListElement.length === 4 && crumb.itemListElement[0].name === "Trang chủ" && crumb.itemListElement[3].name === "Chăn Lông Chồn");
   /* SP giá 0 không được khai giá — tránh Google hiểu "0đ". */
-  const { byId: byIdZero } = makeEnv({ page: "detail", search: "?sku=chan-da-nang" });
+  const { byId: byIdZero } = makeEnv({ page: "detail", pathname: "/san-pham/chan-da-nang/" });
   await tick(300);
   let pz = null;
   try { pz = JSON.parse(byIdZero["ld-product"].textContent); } catch {}
@@ -1457,19 +1466,30 @@ function expectedInCategory(catId) {
       check("prerender: trang danh mục KHÔNG có meta robots noindex", !/name="robots"/i.test(catPrHtml));
       /* Ngược lại: FILE KHUÔN phải có noindex — nếu xoá thì Google index
          trang rỗng 0 thẻ (lý do ban đầu của PR #28). */
-      const tplDetail = readFileSync(join(DOCS, "san-pham.html"), "utf8");
-      const tplCat = readFileSync(join(DOCS, "danh-muc.html"), "utf8");
+      /* 2 khuôn KHÔNG còn publish → không tồn tại URL khuôn rỗng để index,
+         nên KHÔNG cần noindex (đã bỏ để tránh lặp lại sự cố 644 trang bị
+         noindex vì prerender sinh từ chính khuôn). Kiểm ngược: 2 file khuôn
+         không được publish ra docs/. */
       check(
-        "khuôn: san-pham.html + danh-muc.html PHẢI có noindex (trang rỗng)",
-        /name="robots"[^>]*noindex/i.test(tplDetail) && /name="robots"[^>]*noindex/i.test(tplCat)
+        "khuôn: KHÔNG publish san-pham.html / danh-muc.html ra docs/",
+        !existsSync(join(DOCS, "san-pham.html")) && !existsSync(join(DOCS, "danh-muc.html"))
       );
       /* prerender phải strip cho CẢ 2 template. */
       const preJs = readFileSync(join(root, "scripts/prerender.mjs"), "utf8");
+      /* 2 khuôn KHÔNG publish nên không còn meta robots để strip; thay vào
+         đó prerender phải TỰ chạy applyIncludes (template trong src/ còn
+         marker @include) — nếu thiếu, 645 trang mất header/footer (đã xảy ra
+         thật khi chuyển template ra khỏi docs/). */
       check(
-        "prerender: stripNoindex() áp cho CẢ template chi tiết + danh mục",
-        /stripNoindex/.test(preJs) &&
-          /stripNoindex\(readFileSync\(join\(DOCS,\s*["']san-pham\.html/.test(preJs) &&
-          /stripNoindex\(readFileSync\(join\(DOCS,\s*["']danh-muc\.html/.test(preJs)
+        "prerender: đọc khuôn từ src/templates/ + tự applyIncludes",
+        /templates\/page-detail\.html/.test(preJs) &&
+          /templates\/page-category\.html/.test(preJs) &&
+          /applyIncludes\(readFileSync/.test(preJs)
+      );
+      check(
+        "prerender: khuôn KHÔNG còn meta robots noindex trong src/templates/",
+        !/name="robots"[^>]*noindex/i.test(readFileSync(join(SRC, "templates/page-detail.html"), "utf8")) &&
+          !/name="robots"[^>]*noindex/i.test(readFileSync(join(SRC, "templates/page-category.html"), "utf8"))
       );
     }
 
@@ -1531,7 +1551,7 @@ function expectedInCategory(catId) {
 
   /* canonical + og của trang chi tiết phải theo ĐÚNG sản phẩm đang xem —
      đây là lý do san-pham.html không còn canonical tĩnh. */
-  const { head: headDetail, byId: byIdDetail } = makeEnv({ page: "detail", search: "?sku=chan-long-chon" });
+  const { head: headDetail, byId: byIdDetail } = makeEnv({ page: "detail", pathname: "/san-pham/chan-long-chon/" });
   await tick(300);
   const canon = headDetail.attr("link", "rel", "canonical");
   check(
@@ -1571,7 +1591,7 @@ function expectedInCategory(catId) {
   /* NHÁNH FALLBACK: file data/product/<id>.json lỗi mạng → app.js dùng bản
      nhẹ catalog.json (không có mảng variants). SP còn hàng vẫn phải khai
      InStock, và KHÔNG được mất giá. */
-  const { byId: byIdFallback } = makeEnv({ page: "detail", search: "?sku=chan-long-chon", failProductFile: true });
+  const { byId: byIdFallback } = makeEnv({ page: "detail", pathname: "/san-pham/chan-long-chon/", failProductFile: true });
   await tick(300);
   let pfb = null;
   try { pfb = JSON.parse(byIdFallback["ld-product"].textContent); } catch {}
@@ -1590,7 +1610,7 @@ function expectedInCategory(catId) {
 
 /* SEO động: trang danh mục (1 file khuôn cho 128 URL ?cat=...). */
 {
-  const { head } = makeEnv({ page: "category", search: "?cat=chan" });
+  const { head } = makeEnv({ page: "category", pathname: "/danh-muc/chan/" });
   await tick(300);
   const canon = head.attr("link", "rel", "canonical");
   check(

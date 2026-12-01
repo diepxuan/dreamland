@@ -49,10 +49,26 @@ hoặc `prerender --check` báo lệch, chạy lại script chứ đừng sửa 
 
 ---
 
+## 1a. URL cũ `?sku=` / `?cat=` đã bỏ — đừng thêm lại
+
+- 2 khuôn nằm ở `src/templates/page-detail.html` + `page-category.html`,
+  **KHÔNG publish** ra `docs/`. URL cũ trả **404** (anh đã chốt).
+- `app.js` chỉ đọc id từ **path** (`/san-pham/<id>/`): `pathSegment("san-pham")`.
+  KHÔNG đọc query `sku`/`cat`.
+- `router.js` KHÔNG còn `canonicalizeLegacyUrl()`.
+- `check.mjs` có 3 assertion chặn tái xuất hiện — thêm lại là gate đỏ.
+
+**Prerender đọc khuôn từ `src/templates/`** nên phải tự làm 2 việc mà
+`build.mjs` từng làm hộ: `applyIncludes()` (chèn header/footer) và
+`versionAssets()` (gắn `?v=`). Thiếu include → 645 trang mất header.
+
+---
+
 ## 1b. Header/footer chỉ định nghĩa 1 chỗ
 
-`src/templates/layout.mjs` chứa `HEADER`, `FOOTER`, `FOOTER_404`. 12 file HTML
-chỉ có marker `<!-- @include header -->` / `<!-- @include footer -->`.
+`src/templates/layout.mjs` chứa `HEADER`, `FOOTER`, `FOOTER_404`. Cả **12**
+file HTML (10 trang publish + 2 khuôn prerender) chỉ có marker
+`<!-- @include header -->` / `<!-- @include footer -->`.
 
 - Sửa header/footer → sửa **layout.mjs**, không sửa 12 file.
 - KHÔNG copy-paste `<header>`/`<footer>` vào file HTML — `check.mjs` sẽ FAIL.
@@ -66,8 +82,9 @@ chỉ có marker `<!-- @include header -->` / `<!-- @include footer -->`.
 `build.mjs` tính `sha1` 10 ký tự từ nội dung file → `?v=<hash>`.
 
 - KHÔNG dùng `?v=6` viết tay — sẽ lệch giữa các trang.
-- `prerender.mjs` đọc template từ **`docs/`** (đã versioned), không phải
-  `src/`; nếu đọc `src/` thì 645 trang thiếu `?v=` và khách bị cache cũ.
+- `prerender.mjs` đọc khuôn từ **`src/templates/`** nên phải TỰ gọi
+  `versionAssets()` (build.mjs và prerender.mjs cùng tính hash từ
+  `src/assets/...` nên ra cùng giá trị) — thiếu là 645 trang tải CSS/JS cũ.
 - Không gắn `?v=` cho ảnh sản phẩm (hàng nghìn file, có ETag riêng).
 
 ---
@@ -225,6 +242,7 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 | `Date.now()` trong prerender | `--check` lệch mỗi ngày, CI đỏ vô cớ |
 | **Script sync trỏ `data/` gốc thay `src/data/`** | Tự tạo lại `data/` lọt vào PR; sync-state không đọc được → cào lại 517/517 SP; allowlist/keep rỗng → 71 SP giá 0 mất "Liên hệ" + 4 SP keep bị gỡ. Đã xảy ra suốt từ PR #23 tới #27 |
 | **File tạm sync không bị gitignore** | `products.full.jsonl`, `discovery.json`, `run-stats.json` lọt vào PR. Đã thêm vào `.gitignore` |
+| **Thêm lại `?sku=` / `?cat=`** | Đã bỏ hoàn toàn; URL cũ phải 404. 3 assertion chặn. Prerender đọc khuôn từ `src/templates/` nên phải tự `applyIncludes` + `versionAssets` |
 | **`offers` thiếu `price` cho SP giá 0** | Google Merchant báo **critical** cho toàn site → mất rich snippet cả 516 trang. Sự cố thật 12/2026 với 71 SP "Liên hệ". Nay: không giá thì KHÔNG có `offers` |
 | **`rm -rf docs` khi test** | **Xoá 1.246 ảnh crawl** (output duy nhất, không sinh lại được) → production 404 toàn bộ ảnh. Đã xảy ra ở PR #26 |
 
@@ -247,9 +265,8 @@ mọi trang sản phẩm. `check.mjs` quét cả 516 trang để chặn.
 
 ## 12. Còn nợ
 
-- **Redirect 301 thật** từ `?sku=`/`?cat=` — hiện chỉ có canonical +
-  `replaceState` phía client. Anh đã chốt **không cần** (dùng noindex cho
-  file khuôn, canonical động đã đủ).
+- ~~Redirect 301 từ `?sku=`/`?cat=`~~ — **đã xử lý bằng cách bỏ hẳn**:
+  2 khuôn không publish → URL cũ 404, không cần redirect.
 - **Analytics** — chưa có, không đo được traffic và lượt bấm Zalo.
 - **Trang chính sách tải `app.js` 20 KB** — đã tối ưu bỏ `catalog.json` nhưng
   vẫn tải toàn bộ `app.js` dù chỉ cần `site.json`.

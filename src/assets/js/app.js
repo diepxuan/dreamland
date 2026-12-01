@@ -138,7 +138,8 @@
     return ROOT + "danh-muc/" + encodeURIComponent(catId) + "/";
   }
   /* Đọc id từ path dạng /san-pham/<id>/ hoặc /danh-muc/<id>/.
-     Trả "" nếu URL không khớp (khi đó dùng query ?sku=/?cat= như cũ). */
+     Trả "" nếu URL không khớp — đây là NGUỒN DUY NHẤT để biết đang xem gì
+     (URL cũ ?sku=/?cat= đã bỏ hoàn toàn). */
   function pathSegment(prefix) {
     var m = String(window.location.pathname || "").match(
       new RegExp("/(?:" + prefix + ")/([^/]+)/?$")
@@ -849,8 +850,10 @@
     var products = data.products;
     var categories = data.categories;
     var params = new URLSearchParams(window.location.search);
-    /* ?cat= (URL cũ) trước, sau đó /danh-muc/<id>/ (URL mới, prerender). */
-    var catId = (params.get("cat") || pathSegment("danh-muc") || "").trim();
+    /* Chỉ đọc id từ PATH /danh-muc/<id>/. URL cũ `?cat=` đã bị bỏ hoàn toàn
+       (file khuôn danh-muc.html không còn được publish → 404), nên không còn
+       lý do giữ nhánh query. */
+    var catId = (pathSegment("danh-muc") || "").trim();
     var qParam = (params.get("q") || "").trim();
     var cat = catId ? categoryById(categories, catId) : null;
     var isSearch = !!qParam && !cat;
@@ -956,10 +959,9 @@
   /* Tìm sản phẩm trong bản nhẹ trước (để biết id + dựng trang ngay khi file
      riêng chưa về), rồi tải bản đầy đủ data/product/<id>.json. */
   function initDetail(data) {
-    var params = new URLSearchParams(window.location.search);
-    /* Ưu tiên query ?sku= (URL cũ + trang tĩnh san-pham.html); nếu không có
-       thì lấy id từ path /san-pham/<id>/ (URL mới, prerender). */
-    var key = (params.get("sku") || pathSegment("san-pham") || "").trim();
+    /* Chỉ đọc id từ PATH /san-pham/<id>/. URL cũ `?sku=` đã bị bỏ hoàn toàn
+       (file khuôn san-pham.html không còn được publish → 404). */
+    var key = (pathSegment("san-pham") || "").trim();
     var box = document.getElementById("product-detail");
     var notFound = document.getElementById("not-found");
     var light = findProduct(data.products, key);
@@ -978,8 +980,10 @@
   }
 
   /* ---------- SEO động cho trang chi tiết ---------- */
-  /* Trang chi tiết là 1 file HTML dùng chung (san-pham.html?sku=...), nên
-     thẻ meta tĩnh không mô tả được sản phẩm. Hàm này cập nhật og:/twitter:/
+  /* Trang chi tiết được prerender thành file HTML riêng cho từng SP
+     (/san-pham/<id>/index.html), nên meta tĩnh CÓ THỂ mô tả sản phẩm — và
+     đúng là có. Hàm này cập nhật lại khi SPA chuyển trang (không reload) và
+     cho trường hợp dữ liệu đổi sau khi tải. Hàm này cập nhật og:/twitter:/
      canonical theo SP đang xem, và chèn JSON-LD Product + BreadcrumbList
      để Google hiểu giá, tình trạng hàng, đường dẫn danh mục.
      SP giá 0 ("Liên hệ") không khai báo Offer giá — chỉ khai availability,
