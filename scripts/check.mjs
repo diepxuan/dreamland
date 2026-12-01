@@ -1218,6 +1218,33 @@ function expectedInCategory(catId) {
         "sync path: images.mjs prune dùng DOCS_ROOT (không phải ROOT)",
         /resolve\(DOCS_ROOT,\s*old\.local_path\)/.test(imgJs) && /startsWith\(join\(DOCS_ROOT/.test(imgJs)
       );
+      /* validate.mjs phải kiểm FILE ẢNH qua DOCS_ROOT. Nếu dùng ROOT (như
+         trước PR #29) thì nó báo "1246 file ảnh không tồn tại" và CHẶN MỌI
+         LẦN SYNC — phát hiện khi chạy workflow_dispatch thật, không phải
+         bằng gate (gate cũ chỉ kiểm chuỗi 'data/', không kiểm đường dẫn ảnh). */
+      const valJs = readFileSync(join(root, "scripts/sync/validate.mjs"), "utf8");
+      check(
+        "sync path: validate.mjs kiểm file ảnh qua DOCS_ROOT (không phải ROOT)",
+        /resolve\(DOCS_ROOT,\s*m\.src\)/.test(valJs) && !/existsSync\(resolve\(ROOT,\s*m\.src\)\)/.test(valJs)
+      );
+      /* Chạy thật validate trên dữ liệu hiện tại — phải 0 missing_file.
+         Đây là bài kiểm end-to-end rẻ nhất bắt được lệch nguồn/output. */
+      try {
+        const valOut = execFileSync(
+          "node",
+          [join(root, "scripts/sync/validate.mjs"), join(SRC, "data/products.json"), "--manifest", join(SRC, "data/image-manifest.json")],
+          { encoding: "utf8", timeout: 60000 }
+        );
+        const valJson = JSON.parse(valOut.slice(valOut.indexOf("{")));
+        check(
+          "sync: validate.mjs báo 0 file ảnh thiếu trên dữ liệu thật",
+          valJson.manifest && valJson.manifest.missing_file === 0,
+          "missing_file=" + (valJson.manifest ? valJson.manifest.missing_file : "?")
+        );
+      } catch (e) {
+        check("sync: validate.mjs chạy được trên dữ liệu thật", false, String(e.message || e).slice(0, 120));
+      }
+
       /* sync.yml phải chạy check.mjs — nếu không, PR do bot tạo không qua gate. */
       const syncYml = readFileSync(join(root, ".github/workflows/sync.yml"), "utf8");
       check(
