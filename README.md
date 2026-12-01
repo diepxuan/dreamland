@@ -21,10 +21,10 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.559 dòng)
-│   ├── js/router.js          Router client (292 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.563 dòng)
+│   ├── js/router.js          Router client (259 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
-│   └── templates/layout.mjs  HEADER + FOOTER dùng chung (1 nguồn)
+│   └── templates/            layout.mjs (HEADER/FOOTER) + 2 khuôn prerender
 ├── data/
 │   ├── products.json         Catalog đầy đủ — NGUỒN SỰ THẬT
 │   ├── categories.json       128 danh mục
@@ -127,9 +127,9 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 
 | Script | Dòng | Việc |
 |---|---|---|
-| `scripts/build.mjs` | 326 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
-| `scripts/prerender.mjs` | 480 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.683 dòng | **728 assertion** — gate bắt buộc. |
+| `scripts/build.mjs` | 331 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
+| `scripts/prerender.mjs` | 497 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
+| `scripts/check.mjs` | 1.703 dòng | **728 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -346,6 +346,29 @@ không còn lỗi critical áp lên 516 trang.
 
 `validFrom` neo vào năm (`YYYY-01-01`) cùng với `priceValidUntil`
 (`YYYY-12-31`) — cả 2 đều deterministic, không dùng `Date.now()`.
+
+### 3.7c URL cũ `?sku=` / `?cat=` — đã bỏ hoàn toàn
+
+Trước đây 2 file khuôn `danh-muc.html` / `san-pham.html` được publish và phục
+vụ URL cũ `?cat=` / `?sku=`, kèm `canonicalizeLegacyUrl()` đổi URL phía client.
+Nay **bỏ hẳn**:
+
+| | Trước | Sau |
+|---|---|---|
+| `src/danh-muc.html`, `src/san-pham.html` | publish ra `docs/` | chuyển vào `src/templates/`, **không publish** |
+| Code đọc `?cat=` / `?sku=` | có trong `app.js` | **0** — chỉ đọc id từ path |
+| `canonicalizeLegacyUrl()` | có trong `router.js` | **đã xoá** |
+| URL cũ | 200 + noindex | **404** |
+
+**Vì sao `prerender.mjs` đọc từ `src/templates/` chứ không phải `docs/`:**
+template không còn publish thì không có bản trong `docs/`. Kéo theo 2 việc
+prerender phải tự làm, vì trước đây `build.mjs` làm hộ khi ghi ra `docs/`:
+
+1. **`applyIncludes()`** — thay `<!-- @include header -->`. Thiếu bước này thì
+   645 trang mất header/footer (đã xảy ra thật khi chuyển template, phát hiện
+   bằng cách so sánh output trước/sau).
+2. **`versionAssets()`** — gắn `?v=<content-hash>`. Template trong `src/`
+   chưa có hash; thiếu thì khách bị cache CSS/JS cũ 4 giờ.
 
 ### 3.8 Giao diện
 

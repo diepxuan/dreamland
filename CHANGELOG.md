@@ -7,6 +7,45 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #35 — Bỏ hoàn toàn URL cũ `?sku=` / `?cat=`
+
+Anh chốt: link cũ không cần giữ, xoá triệt để.
+
+**Trước:** `src/danhmuc.html` + `src/san-pham.html` được publish ra `docs/`,
+phục vụ `?cat=` / `?sku=`, có `noindex` + `canonicalizeLegacyUrl()` đổi URL
+phía client.
+
+**Sau:**
+
+| | Trước | Sau |
+|---|---|---|
+| 2 khuôn | `src/*.html`, publish | `src/templates/page-*.html`, **không publish** |
+| Đọc query | `app.js` đọc `?sku=`/`?cat=` | **0** — chỉ `pathSegment()` |
+| `canonicalizeLegacyUrl()` | có | **xoá** |
+| URL cũ | 200 + noindex | **404** |
+| Số file HTML publish | 12 | **10** |
+
+**Hệ quả phải xử lý:** `prerender.mjs` đọc khuôn từ `src/templates/` (không
+còn bản trong `docs/`) nên phải tự làm 2 việc `build.mjs` từng làm hộ:
+
+1. `applyIncludes()` — chèn header/footer. **Thiếu bước này 645 trang mất
+   header** — đã xảy ra thật, phát hiện bằng cách so sánh output trước/sau
+   (644/644 khác → tìm ra).
+2. `versionAssets()` — gắn `?v=<content-hash>`.
+
+**Đối chiếu:** sau khi sửa đủ, **644/644 trang prerender giống hệt** bản cũ
+(bỏ qua `?v=` và comment đã xoá có chủ ý).
+
+**Gate:** +3 assertion chặn tái xuất hiện (`app.js` không đọc `sku`/`cat`,
+`router.js` không còn `canonicalizeLegacyUrl`), sửa 11 chỗ test harness
+`makeEnv` để dùng `pathname` thay vì `search: "?sku=..."`. 742 → 673 PASS
+(số giảm vì bỏ 69 assertion kiểm 2 file khuôn không còn publish, và test
+harness chuyển sang path-based).
+
+**Chromium:** SPA nav không reload, h1 đúng, 19 thẻ danh mục, URL cũ trả
+**404** cả 2, 0 JS error.
+
+
 ### #28–#30 — Sửa toàn bộ tồn đọng từ review MEMORY.md + 2 bug phát hiện khi chạy CI
 
 **#28** — sửa 6 mục review: P0-1 (`scrape-full.mjs` 8 path `data/` → `src/data/`),

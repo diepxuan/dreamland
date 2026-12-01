@@ -235,41 +235,8 @@
       .catch(function () { location.reload(); });
   }
 
-  /* ---------- chuẩn hoá URL cũ sang URL mới ----------
-   URL cũ `san-pham.html?sku=<id>` / `danh-muc.html?cat=<id>` đã được Google
-   index từ trước khi tách URL path. Canonical (do app.js gán) đã trỏ về URL
-   mới, nhưng canonical chỉ là tín hiệu "gộp", không phải redirect — người
-   dùng vẫn thấy URL xấu và mỗi URL cũ vẫn là 1 điểm truy cập riêng.
-   Hàm này thay URL trên thanh địa chỉ bằng URL path tương ứng (replaceState,
-   KHÔNG thêm entry history) để:
-     - Back không bị kẹt ở URL cũ,
-     - link copy/share ra là URL mới,
-     - không phá canonical đã có.
-   Đây là "redirect phía client". Redirect 301 thật cần Cloudflare Redirect
-   Rule (GitHub Pages không hỗ trợ rewrite) — xem scripts/sync/README.md.
-   Chỉ đổi URL, KHÔNG fetch lại: nội dung đã đúng vì app.js đọc ?sku=/?cat=. */
-  function canonicalizeLegacyUrl() {
-    var path = location.pathname;
-    var p = new URLSearchParams(location.search);
-    var target = null;
-    if (/(^|\/)san-pham\.html$/.test(path)) {
-      var sku = (p.get("sku") || "").trim();
-      if (sku) target = "/san-pham/" + encodeURIComponent(sku) + "/";
-    } else if (/(^|\/)danh-muc\.html$/.test(path)) {
-      var cat = (p.get("cat") || "").trim();
-      if (cat) target = "/danh-muc/" + encodeURIComponent(cat) + "/";
-      else if (!p.get("q")) target = "/danh-muc/";
-      /* ?q= (tìm kiếm) giữ nguyên URL: kết quả động, canonical đã trỏ
-         /danh-muc/ nên Google không index URL tìm kiếm. */
-    }
-    if (!target) return;
-    if (target === path) return;
-    history.replaceState(history.state, "", target + location.hash);
-  }
-
   function start() {
     if (window.__DL_NO_ROUTER__) return;      /* escape hatch cho test */
-    canonicalizeLegacyUrl();
     document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPopState);
     /* Prefetch: hover (desktop) và focus bàn phím. */
@@ -281,7 +248,7 @@
       var a = e.target && e.target.closest ? e.target.closest("a[href]") : null;
       if (isInternalLink(a)) prefetch(a.href);
     });
-    window.__DLRouter = { navigate: navigate, prefetch: prefetch, cache: CACHE, canonicalize: canonicalizeLegacyUrl, announceFocus: announceFocus };
+    window.__DLRouter = { navigate: navigate, prefetch: prefetch, cache: CACHE, announceFocus: announceFocus };
   }
 
   if (document.readyState === "loading") {

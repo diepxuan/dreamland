@@ -4,35 +4,29 @@
 <meta charset="utf-8">
 <base href="/">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Danh mục sản phẩm | DreamLand Điệp Xuân</title>
-<meta name="description" content="Xem toàn bộ mẫu DreamLand chính hãng theo danh mục: Bộ sưu tập, Chăn, Đệm, Ruột gối, Ruột chăn, Phụ kiện — giá niêm yết theo hãng, nhắn Zalo đặt hàng tại showroom Đồng Hới.">
+<title>Chi tiết sản phẩm | DreamLand Điệp Xuân</title>
+<meta name="description" content="Xem chi tiết sản phẩm DreamLand: bảng giá theo kích thước và loại bộ, nhắn Zalo đặt hàng tại showroom Đồng Hới.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<!-- FILE KHUÔN (dùng chung cho mọi URL ?cat= / ?sku=), không có nội dung
-     tĩnh — 0 thẻ sản phẩm. Trang thật nằm ở /danh-muc/<id>/ và
-     /san-pham/<id>/ (prerender). noindex để Google không index trang rỗng;
-     canonical động do app.js gán theo trang đang xem (xem setCategoryMeta /
-     setDetailMeta), nên KHÔNG đặt canonical tĩnh ở đây. -->
-<meta name="robots" content="noindex, follow">
-  <!-- SEO: chia sẻ mạng xã hội + địa chỉ chuẩn + dữ liệu có cấu trúc -->
-  <!-- KHÔNG đặt canonical tĩnh ở đây: file này là khuôn dùng chung cho 128
-       URL danh-muc.html?cat=... — canonical tĩnh sẽ khai cả 128 danh mục là
-       bản trùng của 1 trang. app.js tự ghi canonical theo danh mục đang
-       xem (setCategoryMeta). -->
+<!-- SEO: chia sẻ mạng xã hội + địa chỉ chuẩn + dữ liệu có cấu trúc -->
+  <!-- KHÔNG đặt canonical tĩnh ở đây: file này là khuôn dùng chung cho 516
+       URL san-pham.html?sku=... — canonical tĩnh sẽ khai cả 516 là bản
+       trùng của 1 trang và làm sitemap vô nghĩa. app.js tự ghi canonical
+       theo đúng sản phẩm đang xem (setDetailMeta). -->
 
   <!-- Chia sẻ mạng xã hội (Zalo/Facebook đọc og:*, Twitter đọc twitter:*) -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="DreamLand Điệp Xuân">
-  <meta property="og:title" content="Danh mục sản phẩm | DreamLand Điệp Xuân">
-  <meta property="og:description" content="Xem toàn bộ mẫu DreamLand chính hãng theo danh mục: Bộ sưu tập, Chăn, Đệm, Ruột gối, Ruột chăn, Phụ kiện — giá niêm yết theo hãng, nhắn Zalo đặt hàng tại showroom Đồng Hới.">
-  <meta property="og:url" content="https://dreamlandvn.com/danh-muc.html">
+  <meta property="og:title" content="Chi tiết sản phẩm | DreamLand Điệp Xuân">
+  <meta property="og:description" content="Xem chi tiết sản phẩm DreamLand: bảng giá theo kích thước và loại bộ, nhắn Zalo đặt hàng tại showroom Đồng Hới.">
+  <meta property="og:url" content="https://dreamlandvn.com/san-pham.html">
   <meta property="og:image" content="https://dreamlandvn.com/assets/img/og-dreamlandvn.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="DreamLand Điệp Xuân — chăn ga gối đệm chính hãng">
   <meta property="og:locale" content="vi_VN">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Danh mục sản phẩm | DreamLand Điệp Xuân">
-  <meta name="twitter:description" content="Xem toàn bộ mẫu DreamLand chính hãng theo danh mục: Bộ sưu tập, Chăn, Đệm, Ruột gối, Ruột chăn, Phụ kiện — giá niêm yết theo hãng, nhắn Zalo đặt hàng tại showroom Đồng Hới.">
+  <meta name="twitter:title" content="Chi tiết sản phẩm | DreamLand Điệp Xuân">
+  <meta name="twitter:description" content="Xem chi tiết sản phẩm DreamLand: bảng giá theo kích thước và loại bộ, nhắn Zalo đặt hàng tại showroom Đồng Hới.">
   <meta name="twitter:image" content="https://dreamlandvn.com/assets/img/og-dreamlandvn.png">
 <script type="application/ld+json">
 {
@@ -109,49 +103,20 @@
 <link rel="stylesheet" href="assets/css/style.css">
 <script>window.__ROOT__ = "./"; window.__DATA_BASE__ = "data/";</script>
 </head>
-<body data-page="category">
+<body data-page="detail">
 <!-- @include header -->
 
 <main>
   <div class="wrap">
-    <p class="breadcrumb" id="breadcrumb-cat"><a href="index.html">Trang chủ</a> / Danh mục sản phẩm</p>
-    <h1 class="page-title" id="page-title">Tất cả sản phẩm</h1>
-    <p class="lead" id="page-lead">Đang tải sản phẩm…</p>
+    <p class="breadcrumb" id="breadcrumb-detail"><a href="index.html">Trang chủ</a> / Chi tiết sản phẩm</p>
     <p id="load-error" class="empty" style="display:none"></p>
 
-    <div class="subcat-wrap" id="subcat-wrap" style="display:none">
-      <div class="subcat-row" id="subcat-row"></div>
-    </div>
+    <div id="product-detail" class="detail"></div>
 
-    <div class="filters" role="search">
-      <div>
-        <label for="filter-q">Tìm theo tên hoặc mã sản phẩm</label>
-        <input type="search" id="filter-q" placeholder="Ví dụ: TP 12, Chăn Lông Chồn…" autocomplete="off">
-      </div>
-      <div>
-        <label for="filter-stock">Tình trạng</label>
-        <select id="filter-stock">
-          <option value="">Tất cả</option>
-          <option value="in">Còn hàng</option>
-          <option value="out">Hết hàng</option>
-        </select>
-      </div>
-      <div>
-        <label for="filter-sort">Sắp xếp</label>
-        <select id="filter-sort">
-          <option value="default">Mặc định</option>
-          <option value="price-asc">Giá tăng dần</option>
-          <option value="price-desc">Giá giảm dần</option>
-          <option value="name-asc">Tên A–Z</option>
-        </select>
-      </div>
-    </div>
-
-    <p class="result-count" id="result-count">Đang tải sản phẩm…</p>
-    <div class="grid" id="product-grid"></div>
-    <div class="empty" id="empty-state" style="display:none">
-      <p><b>Không tìm thấy sản phẩm nào phù hợp.</b></p>
-      <p>Thử bỏ bớt bộ lọc hoặc tìm bằng mã sản phẩm khác. Cần tư vấn thêm, nhắn Zalo cho showroom nhé.</p>
+    <div class="empty" id="not-found" style="display:none">
+      <p><b>Không tìm thấy sản phẩm <span data-missing-sku></span>.</b></p>
+      <p>Mã sản phẩm có thể đã thay đổi. Quay lại danh mục để chọn mẫu khác, hoặc nhắn Zalo để nhân viên kiểm tra giúp.</p>
+      <p><a class="btn btn-ghost" href="danh-muc/">Quay lại danh mục</a></p>
       <p><span data-zalo-buttons></span></p>
     </div>
 

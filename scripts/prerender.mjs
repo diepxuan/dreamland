@@ -18,6 +18,7 @@
 //     nhất có 326 SP × ~690 B/thẻ = 221 KB HTML — nhồi hết sẽ phình trang và
 //     chậm first paint. Phần còn lại app.js render tiếp ngay sau khi hydrate,
 //     và HTML tĩnh vẫn đủ để Google thấy danh mục + các SP tiêu biểu.
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, rmSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -40,20 +41,36 @@ const catalog = JSON.parse(readFileSync(join(DOCS, "data/catalog.json"), "utf8")
 const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "utf8")).categories;
 const siteJson = JSON.parse(readFileSync(join(SRC, "data/site.json"), "utf8"));
 
-/* Đọc template từ DOCS (build.mjs đã sinh ra, đã gắn ?v=<content-hash> cho
-   asset) — KHÔNG đọc từ src/, nếu đọc src/ thì 645 trang prerender sẽ thiếu
-   ?v= và khách bị cache CSS/JS cũ tới 4 giờ sau deploy.
-   Đây cũng là lý do build.mjs PHẢI chạy trước prerender.mjs. */
-/* Template là FILE KHUÔN dùng chung cho mọi URL ?sku=/?cat=. Nó mang
-   `<meta name="robots" content="noindex, follow">` để Google không index
-   trang rỗng — nhưng 645 trang prerender sinh TỪ template này là trang THẬT,
-   phải được index. Nếu không strip, toàn bộ sản phẩm + danh mục bị noindex
-   (sự cố thật 01/12/2026: 644 trang bị Google loại, phát hiện qua Search
-   Console "Excluded by noindex tag"). */
-const stripNoindex = (html) =>
-  html.replace(/[ \t]*<meta[^>]*name=["']robots["'][^>]*content=["'][^"']*noindex[^"']*["'][^>]*>\s*\n?/gi, "");
-const TEMPLATE_DETAIL = stripNoindex(readFileSync(join(DOCS, "san-pham.html"), "utf8"));
-const TEMPLATE_CATEGORY = stripNoindex(readFileSync(join(DOCS, "danh-muc.html"), "utf8"));
+/* ---------- template: đọc từ src/templates/ ----------
+   Trước đây 2 khuôn nằm ở src/*.html và được build chép ra docs/, nên tồn
+   tại 2 URL khuôn rỗng (phải noindex để Google không index). Nay chuyển hẳn
+   vào src/templates/ — KHÔNG publish, URL cũ ?sku=/?cat= trả 404.
+   Đổi này kéo theo 2 việc phải làm ở đây:
+     1. KHÔNG còn noindex để strip (template không có meta robots nữa).
+     2. Template trong src/ CHƯA có ?v=<content-hash> — build.mjs mới gắn khi
+        ghi ra docs/. Nên prerender phải tự gắn, nếu không 645 trang sẽ tải
+        CSS/JS cũ tới 4 giờ sau deploy (đúng lý do cache-bust tồn tại).
+   Ràng buộc thứ tự: prerender.mjs vẫn PHẢI chạy SAU build.mjs, vì cần
+   docs/data/catalog.json + docs/assets/* (bản đã versioned) để render. */
+const ASSET_RE = /((?:src|href)=")(assets\/(?:css|js)\/[^"?]+)(")/g;
+function versionAssets(html) {
+  return html.replace(ASSET_RE, (m, pre, rel, post) =>
+    pre + rel + "?v=" + createHash("sha1").update(readFileSync(join(SRC, rel))).digest("hex").slice(0, 10) + post
+  );
+}
+/* Template trong src/ còn 2 marker `<!-- @include header|footer -->` —
+   build.mjs mới thay chúng khi ghi ra docs/. Vì nay prerender đọc thẳng từ
+   src/, phải tự chạy include (nếu không 645 trang mất header/footer).
+   Sự cố thật khi chuyển template ra khỏi docs/: 644 trang thiếu header. */
+const layout = await import("file://" + join(SRC, "templates", "layout.mjs").replace(/\\/g, "/"));
+function applyIncludes(html) {
+  return html
+    .replace(/<!--\s*@include header\s*-->/g, layout.HEADER)
+    .replace(/<!--\s*@include footer404\s*-->/g, layout.FOOTER_404)
+    .replace(/<!--\s*@include footer\s*-->/g, layout.FOOTER);
+}
+const TEMPLATE_DETAIL = versionAssets(applyIncludes(readFileSync(join(SRC, "templates/page-detail.html"), "utf8")));
+const TEMPLATE_CATEGORY = versionAssets(applyIncludes(readFileSync(join(SRC, "templates/page-category.html"), "utf8")));
 
 /* ---------- DOM shim tối giản ---------- */
 /* Bắt chước đủ để app.js chạy: innerHTML lưu chuỗi, getElementById trả
