@@ -1174,7 +1174,16 @@ function expectedInCategory(catId) {
   await tick(300);
   let pz = null;
   try { pz = JSON.parse(byIdZero["ld-product"].textContent); } catch {}
-  check("SEO động: SP giá 0 (Liên hệ) KHÔNG khai Offer.price", !!pz && pz.offers && pz.offers.price === undefined, pz && pz.offers && pz.offers.price !== undefined ? "price=" + pz.offers.price : "");
+  /* Trước đây assertion này đòi `offers` TỒN TẠI nhưng `price === undefined`
+     — chính là hành vi làm Google báo CRITICAL "Either price or
+     priceSpecification should be specified (in offers)". Nay đúng phải là
+     KHÔNG có `offers` nào: Schema.org cho phép Product không có offers =
+     "chưa công bố giá". */
+  check(
+    "SEO động: SP giá 0 (Liên hệ) KHÔNG khai offers",
+    !!pz && !("offers" in pz),
+    pz && "offers" in pz ? JSON.stringify(pz.offers).slice(0, 120) : ""
+  );
 
   /* ---------- Prerender: 644 trang tĩnh cho Google ---------- */
   /* Gate chính của Phase 1: trang chi tiết / danh mục phải có HTML THẬT
@@ -1376,6 +1385,72 @@ function expectedInCategory(catId) {
       "prerender: trang SP KHÔNG có meta robots noindex (phải được index)",
       !/name="robots"/i.test(pHtml)
     );
+
+    /* ---------- JSON-LD Offer hợp lệ cho Google Merchant ---------- */
+    /* Sự cố thật (Search Console 12/2026): 71 SP "Liên hệ" sinh `offers`
+       thiếu `price` → Google báo CRITICAL cho toàn site, mất rich snippet.
+       Quy tắc nay:
+       - CÓ giá    → offers PHẢI có price + priceCurrency + validFrom +
+                     priceValidUntil + availability.
+       - KHÔNG giá → KHÔNG được có offers (Schema.org cho phép Product không
+                     offers = "chưa công bố giá"). */
+    {
+      const ldOf = (file) => {
+        const h = readFileSync(file, "utf8");
+        const m = h.match(/<script type="application\/ld\+json" id="ld-product">([\s\S]*?)<\/script>/);
+        return m ? JSON.parse(m[1]) : null;
+      };
+      const pricedLd = ldOf(join(DOCS, "san-pham", "chan-long-chon", "index.html"));
+      check(
+        "JSON-LD: SP có giá -> offers đủ price + priceCurrency + validFrom + priceValidUntil",
+        !!pricedLd &&
+          !!pricedLd.offers &&
+          typeof pricedLd.offers.price === "number" &&
+          pricedLd.offers.price > 0 &&
+          pricedLd.offers.priceCurrency === "VND" &&
+          /^\d{4}-\d{2}-\d{2}$/.test(pricedLd.offers.validFrom || "") &&
+          /^\d{4}-\d{2}-\d{2}$/.test(pricedLd.offers.priceValidUntil || "") &&
+          !!pricedLd.offers.availability,
+        pricedLd && pricedLd.offers ? JSON.stringify(pricedLd.offers).slice(0, 150) : "không có offers"
+      );
+      /* SP "Liên hệ" — không được có offers, nếu có là lỗi critical. */
+      const zeroLd = ldOf(join(DOCS, "san-pham", "cotton-xuat-khau-ds-52", "index.html"));
+      check(
+        "JSON-LD: SP giá 0 (Liên hệ) KHÔNG có offers (tránh lỗi critical Google)",
+        !!zeroLd && !("offers" in zeroLd),
+        zeroLd && "offers" in zeroLd ? JSON.stringify(zeroLd.offers).slice(0, 120) : ""
+      );
+      /* Quét TOÀN BỘ 516 trang: không trang nào có offers thiếu price. */
+      const dir = join(DOCS, "san-pham");
+      const offenders = [];
+      let withOffers = 0;
+      let withoutOffers = 0;
+      for (const d of readdirSync(dir, { withFileTypes: true })) {
+        if (!d.isDirectory()) continue;
+        const f = join(dir, d.name, "index.html");
+        if (!existsSync(f)) continue;
+        const ld = ldOf(f);
+        if (!ld) { offenders.push(d.name + ":không JSON-LD"); continue; }
+        if ("offers" in ld) {
+          withOffers++;
+          if (!ld.offers || typeof ld.offers.price !== "number" || !(ld.offers.price > 0)) {
+            offenders.push(d.name + ":offers thiếu price");
+          }
+        } else {
+          withoutOffers++;
+        }
+      }
+      check(
+        "JSON-LD: 0/" + (withOffers + withoutOffers) + " trang SP có offers thiếu price (Google Merchant)",
+        offenders.length === 0,
+        offenders.slice(0, 3).join(", ")
+      );
+      check(
+        "JSON-LD: có cả 2 nhóm — " + withOffers + " trang có giá + " + withoutOffers + " trang Liên hệ",
+        withOffers > 400 && withoutOffers > 60,
+        "có giá=" + withOffers + " không giá=" + withoutOffers
+      );
+    }
     {
       const catPr = join(DOCS, "danh-muc", "dem", "index.html");
       const catPrHtml = existsSync(catPr) ? readFileSync(catPr, "utf8") : "";

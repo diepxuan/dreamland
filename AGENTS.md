@@ -225,7 +225,23 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 | `Date.now()` trong prerender | `--check` lệch mỗi ngày, CI đỏ vô cớ |
 | **Script sync trỏ `data/` gốc thay `src/data/`** | Tự tạo lại `data/` lọt vào PR; sync-state không đọc được → cào lại 517/517 SP; allowlist/keep rỗng → 71 SP giá 0 mất "Liên hệ" + 4 SP keep bị gỡ. Đã xảy ra suốt từ PR #23 tới #27 |
 | **File tạm sync không bị gitignore** | `products.full.jsonl`, `discovery.json`, `run-stats.json` lọt vào PR. Đã thêm vào `.gitignore` |
+| **`offers` thiếu `price` cho SP giá 0** | Google Merchant báo **critical** cho toàn site → mất rich snippet cả 516 trang. Sự cố thật 12/2026 với 71 SP "Liên hệ". Nay: không giá thì KHÔNG có `offers` |
 | **`rm -rf docs` khi test** | **Xoá 1.246 ảnh crawl** (output duy nhất, không sinh lại được) → production 404 toàn bộ ảnh. Đã xảy ra ở PR #26 |
+
+---
+
+## 11b. JSON-LD `offers` — quy tắc bắt buộc
+
+| Trường hợp | `offers` |
+|---|---|
+| Giá > 0 | **Phải** có `price`, `priceCurrency`, `validFrom`, `priceValidUntil`, `availability`, `seller` |
+| Giá 0 ("Liên hệ") | **Không được** có `offers` |
+
+Google Merchant yêu cầu `offers` có `price` hoặc `priceSpecification`. Thiếu
+là lỗi **critical** áp lên toàn site (không chỉ trang đó) → mất rich snippet
+mọi trang sản phẩm. `check.mjs` quét cả 516 trang để chặn.
+
+`validFrom`/`priceValidUntil` phải deterministic (neo năm, không `Date.now()`).
 
 ---
 

@@ -1125,31 +1125,39 @@
       "url": url,
       "description": desc,
       "image": ldImage,
-      "brand": { "@type": "Brand", "name": "DreamLand" },
-      "offers": {
+      "brand": { "@type": "Brand", "name": "DreamLand" }
+    };
+    /* offers CHỈ được tạo khi có giá thật.
+       Sự cố thật (Search Console, 12/2026): 71 SP "Liên hệ" sinh `offers`
+       thiếu `price` → Google báo CRITICAL "Either price or priceSpecification
+       should be specified (in offers)" cho toàn site, làm mất rich snippet
+       Merchant listing.
+       Schema.org cho phép Product KHÔNG có offers — đó là cách đúng để nói
+       "chưa công bố giá". KHÔNG khai price: 0 (Google coi là sai dữ liệu) và
+       KHÔNG dùng AggregateOffer (sẽ hiển thị khoảng giá không đúng với
+       chính sách "Liên hệ" của shop).
+       Thà mất rich snippet giá của 71 trang còn hơn 1 lỗi critical áp lên
+       toàn bộ 516 trang sản phẩm. */
+    var sellerName = data.site && data.site.distributor ? data.site.distributor : "Công ty TNHH Điệp Xuân";
+    if (offerPrice != null) {
+      /* Neo vào NĂM thay vì ngày hiện tại: trước đây tính bằng Date.now()
+         nên mỗi ngày prerender sinh giá trị khác → `prerender --check` lệch
+         445 file (đã gặp thật). Nay ổn định trong suốt 1 năm.
+         validFrom + priceValidUntil: Google Merchant khuyến nghị cả 2; thiếu
+         validFrom là cảnh báo non-critical (không chặn hiển thị). */
+      var y = new Date().getUTCFullYear();
+      product.offers = {
         "@type": "Offer",
         "url": url,
         "availability": inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
         "itemCondition": "https://schema.org/NewCondition",
-        "priceCurrency": "VND"
-      }
-    };
-    if (offerPrice != null) {
-      product.offers.price = offerPrice;
-      /* priceValidUntil 1 năm để Google không cảnh báo thiếu hạn giá.
-         PHẢI deterministic: trước đây tính bằng Date.now() nên mỗi ngày
-         prerender sinh ra giá trị khác → `prerender --check` báo lệch 445
-         file mỗi lần chạy CI hôm sau (đã gặp thật). Neo vào ngày chạy
-         (YYYY-01-01) thay vì ngày hiện tại: sai số ±1 năm không ảnh hưởng
-         SEO, nhưng output ổn định trong suốt một năm. */
-      var y = new Date().getUTCFullYear();
-      product.offers.priceValidUntil = y + "-12-31";
-    } else {
-      /* Giá 0 / Liên hệ: bỏ Offer price, chỉ giữ availability. */
-      delete product.offers.priceCurrency;
+        "priceCurrency": "VND",
+        "price": offerPrice,
+        "validFrom": y + "-01-01",
+        "priceValidUntil": y + "-12-31",
+        "seller": { "@type": "Organization", "name": sellerName }
+      };
     }
-    var sellerName = data.site && data.site.distributor ? data.site.distributor : "Công ty TNHH Điệp Xuân";
-    product.offers.seller = { "@type": "Organization", "name": sellerName };
     upsertJsonLd("ld-product", product);
 
     /* BreadcrumbList: Trang chủ / nhóm gốc / danh mục lá / sản phẩm. */

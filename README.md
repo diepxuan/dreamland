@@ -21,7 +21,7 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.551 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.559 dòng)
 │   ├── js/router.js          Router client (292 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
 │   └── templates/layout.mjs  HEADER + FOOTER dùng chung (1 nguồn)
@@ -129,7 +129,7 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 |---|---|---|
 | `scripts/build.mjs` | 326 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
 | `scripts/prerender.mjs` | 480 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.608 dòng | **728 assertion** — gate bắt buộc. |
+| `scripts/check.mjs` | 1.683 dòng | **728 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -324,6 +324,28 @@ Nay 12 file HTML chỉ còn marker:
 
 **Lưu ý:** assertion header/footer phải kiểm trên **`docs/`** (output sau
 include), không phải `src/` — `src/` không còn nội dung đó.
+
+### 3.7b JSON-LD `offers` — chỉ khai khi có giá thật
+
+Google Merchant yêu cầu `offers` **phải** có `price` hoặc `priceSpecification`.
+Trước đây 71 SP "Liên hệ" (giá 0) vẫn sinh `offers` nhưng bỏ `price` →
+Search Console báo **critical** cho toàn site, làm mất rich snippet của cả
+516 trang sản phẩm.
+
+**Quy tắc nay (`app.js`, hàm `setDetailMeta`):**
+
+| Trường hợp | `offers` |
+|---|---|
+| Có giá > 0 | Đầy đủ: `price`, `priceCurrency: VND`, `validFrom`, `priceValidUntil`, `availability`, `seller` |
+| Giá 0 ("Liên hệ") | **KHÔNG có `offers`** — Schema.org cho phép Product không offers = "chưa công bố giá" |
+
+Không khai `price: 0` (Google coi là dữ liệu sai) và không dùng
+`AggregateOffer` (sẽ hiển thị khoảng giá không đúng chính sách "Liên hệ" của
+shop). Đánh đổi có chủ ý: mất rich snippet giá của 71 trang, đổi lấy việc
+không còn lỗi critical áp lên 516 trang.
+
+`validFrom` neo vào năm (`YYYY-01-01`) cùng với `priceValidUntil`
+(`YYYY-12-31`) — cả 2 đều deterministic, không dùng `Date.now()`.
 
 ### 3.8 Giao diện
 
