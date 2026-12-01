@@ -10,10 +10,10 @@ file khác):
 | `CHANGELOG.md` | **Lịch sử** release theo ngày |
 | `MEMORY.md` (file này) | **Backlog** — việc còn phải làm, kèm bằng chứng đã đo |
 
-> **Trạng thái:** tạo 01/12/2026 từ một buổi review toàn bộ (không sửa code).
-> Mọi số liệu dưới đây **đo thật** tại commit `3618f14`, không chép từ tài liệu.
-> Lúc review: `build --check` OK (518 file) · `prerender --check` OK (645 trang)
-> · `check.mjs` **721 PASS / 0 FAIL** · cây làm việc sạch.
+> **Trạng thái:** tạo 01/12/2026 từ review toàn bộ (không sửa code).
+> **Cập nhật 01/12/2026 (PR #28):** đã sửa **P0-1, P0-2, P0-3, P1-1, P1-2, P2-1**
+> và phần file tạm sync. Gate **729 PASS / 0 FAIL**. Các mục dưới đây giữ lại
+> làm **hồ sơ** (bằng chứng + bài học), đánh dấu ✅ ở mục đã xong.
 
 Quy tắc khi làm xong một mục: **xoá mục đó khỏi file này + ghi vào
 `CHANGELOG.md`**. Đừng để backlog trôi thành tài liệu sai.
@@ -46,7 +46,7 @@ Quy tắc khi làm xong một mục: **xoá mục đó khỏi file này + ghi v�
 
 ## P0 — Sync pipeline đang hỏng (chưa ai biết)
 
-### P0-1. `scrape-full.mjs` trỏ `data/` thay vì `src/data/` — 8 chỗ
+### ✅ ĐÃ SỬA — P0-1. `scrape-full.mjs` trỏ `data/` thay vì `src/data/` — 8 chỗ
 
 **Bằng chứng:** `scripts/sync/scrape-full.mjs` dòng 33-40:
 
@@ -103,7 +103,7 @@ rồi các file suy ra từ đó — lần sau tách thư mục chỉ sửa 1 ch
 
 ---
 
-### P0-2. `images.mjs` prune ảnh sai thư mục (bom hẹn giờ)
+### ✅ ĐÃ SỬA — P0-2. `images.mjs` prune ảnh sai thư mục (bom hẹn giờ)
 
 **Bằng chứng:** `scripts/sync/images.mjs` dòng 265-266:
 
@@ -139,7 +139,7 @@ nháp) → chạy `images.mjs` → file tương ứng phải bị xoá khỏi `d
 
 ---
 
-### P0-3. `sync.yml` không chạy `check.mjs`
+### ✅ ĐÃ SỬA — P0-3. `sync.yml` không chạy `check.mjs`
 
 `sync.yml` chỉ chạy `build.mjs` + `prerender.mjs` + `validate.mjs`, **không**
 chạy `check.mjs`. Nghĩa là PR sync do bot tạo **không đi qua gate 721
@@ -155,7 +155,7 @@ không từ sync.
 
 ## P1 — Duplicate content đang trên production
 
-### P1-1. `danh-muc.html` + `san-pham.html` là khuôn rỗng nhưng vẫn được index
+### ✅ ĐÃ SỬA — P1-1. `danh-muc.html` + `san-pham.html` là khuôn rỗng nhưng vẫn được index
 
 Hai file này **không còn canonical tĩnh** (đã bỏ ở PR #20, đúng), nhưng giờ
 chúng **không có canonical và không có noindex**, lại **có mặt trong sitemap**.
@@ -190,7 +190,7 @@ slash) trả 200 với nội dung khuôn rỗng thay vì 301 về `/danh-muc/`.
 - Lưu ý `check.mjs` đang **có** assertion đòi 2 file khuôn này **không** có
   canonical tĩnh — sửa theo hướng canonical thì phải sửa cả assertion đó.
 
-### P1-2. Ảnh bìa quá nặng (109 KB/ảnh, gấp ~4,5 lần everon)
+### ✅ ĐÃ SỬA — P1-2. Ảnh bìa quá nặng (109 KB/ảnh, gấp ~4,5 lần everon)
 
 Đo thật:
 
@@ -214,7 +214,7 @@ trang danh mục trước/sau — mục tiêu < 1,5 MB.
 
 ## P2 — Vệ sinh và tài liệu
 
-### P2-1. `CHANGELOG.md` thiếu mục #27
+### ✅ ĐÃ SỬA — P2-1. `CHANGELOG.md` thiếu mục #27
 
 `#27` (KHẨN: khôi phục 1.246 ảnh + gate chặn tái diễn) — **sự cố nghiêm trọng
 nhất của dự án lại không có trong CHANGELOG**. Đã grep: **0 lần** xuất hiện
@@ -271,14 +271,46 @@ Ghi lại để session sau không mất thời gian nghi ngờ:
 
 ---
 
-## Thứ tự đề xuất
+## Đã xong ở PR #28 (01/12/2026)
 
-1. **P0-1** (8 path `scrape-full.mjs`) — sync hiện không dùng được.
-2. **P0-2** (`images.mjs` prune) — cùng file, sửa 1 lượt cho gọn.
-3. **P0-3** (`validate` + `check` trong sync) — để PR sync được gate.
-4. **P1-1** (khuôn rỗng) — cần anh quyết Cloudflare redirect hay noindex.
-5. **P1-2** (ảnh bìa 600px) — đo payload trước/sau.
-6. **P2-1..4** (CHANGELOG #27, branch, nợ cũ) — làm lúc rảnh.
+| Mục | Sửa gì | Test ngược |
+|---|---|---|
+| P0-1 | 8 path → `DATA_DIR = resolve(ROOT,'src','data')` | đổi về `'data'` → FAIL |
+| P0-2 | prune dùng `DOCS_ROOT` | gate kiểm cả `resolve` + `startsWith` |
+| P0-3 | `sync.yml` thêm step `check.mjs` | gate kiểm `run: node scripts/check.mjs` |
+| P1-1 | `noindex, follow` 2 file khuôn + bỏ khỏi sitemap (655→654) | — |
+| P1-2 | `scripts/thumbs.mjs` 490 ảnh 600px: 52,2→15,4 MB (-70%) | xoá 1 thumb → FAIL |
+| P2-1 | CHANGELOG có `#27` | — |
+| P2 (phụ) | gitignore file tạm sync | tạo file → `git status` sạch |
 
-Sau khi xong P0, **phải chạy thật 1 lần `workflow_dispatch`** để xác nhận sync
-đi hết pipeline — giống điều everon đang chờ ở §9.1 của họ.
+Đo lại sau khi sửa: `scrape-full.mjs` ghi `src/data/`, **"0/517 SP thay đổi,
+dùng lại 517"** (trước: 517/517 cào lại), không tạo `data/` ở gốc.
+
+---
+
+## Còn lại (chưa làm)
+
+### [ ] P2-2. Dọn 9 branch remote
+
+`codex/cachebust-template-sitemap`, `codex/docs`, `codex/hotfix-restore-images`,
+`codex/prerender-deterministic`, `codex/prerender-phase1`, `codex/spa-phase2`,
+`codex/src-docs-split`, `sync/catalog`, `main`.
+
+Dọn theo `gh pr list --state merged`, KHÔNG dùng `git branch --merged`
+(squash-merge không tạo ancestor). Giữ `sync/catalog` (workflow dùng lại).
+
+### [ ] P2-3. Ba nợ trong AGENTS §12
+
+1. **Analytics** — chưa có. Không đo được traffic + lượt bấm Zalo (CTA chính).
+2. **Tách `app.js` cho trang chính sách** — vẫn tải 20 KB gzip dù chỉ cần
+   `site.json` + `categories.json`.
+3. ~~Redirect 301~~ → **anh đã chốt không cần** (noindex + canonical động đủ).
+
+### [ ] P2-4. Sync chưa verify end-to-end trên CI
+
+Sau khi merge #28, **phải chạy thật 1 lần `workflow_dispatch`** và xác nhận:
+- Không sinh `data/` ở gốc
+- `sync-state.json` cập nhật đúng (không phải 517/517 cào lại)
+- PR bot tạo đi qua gate 729 assertion
+
+Everon cũng đang chờ việc tương tự ở MEMORY.md §9.1 của họ.
