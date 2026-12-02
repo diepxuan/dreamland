@@ -21,7 +21,7 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.563 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.580 dòng)
 │   ├── js/router.js          Router client (259 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
 │   └── templates/            layout.mjs (HEADER/FOOTER) + 2 khuôn prerender
@@ -128,8 +128,8 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 | Script | Dòng | Việc |
 |---|---|---|
 | `scripts/build.mjs` | 331 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
-| `scripts/prerender.mjs` | 497 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.703 dòng | **728 assertion** — gate bắt buộc. |
+| `scripts/prerender.mjs` | 503 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
+| `scripts/check.mjs` | 1.714 dòng | **674 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 728 assertion
+node scripts/check.mjs              # 6. gate 674 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -295,14 +295,27 @@ thì mất khả năng bust cache. Giải pháp đúng là **hash tự động t
 Ảnh bìa gốc 1200px nặng **109 KB trung bình** (52,2 MB cho 490 file) — gấp
 ~4,5 lần everon. Nhưng thẻ sản phẩm chỉ hiện **600×600**.
 
-`scripts/thumbs.mjs` sinh thêm `cover-600.webp` (q68) cạnh ảnh gốc:
-- **52,2 MB → 15,4 MB** (giảm 70%)
-- Payload trang danh mục Đệm: **1,83 MB → 0,57 MB** (giảm 69%)
-- Ảnh gốc 1200px **vẫn giữ** cho trang chi tiết (lightbox cần nét)
-- Cắt từ file đã có, **không tải lại mạng** → chạy được bất cứ lúc nào
+`scripts/thumbs.mjs` sinh **3 kích thước** cạnh ảnh gốc (đo bằng Chromium
+để chọn đúng kích thước hiển thị thật):
 
-Trong `app.js`: `thumbSrc()` đổi `.webp` → `-600.webp`; `imgHTML(..., true)`
-dùng thumb cho thẻ, `false` (mặc định) cho trang chi tiết.
+| Biến thể | Kích thước | Dùng ở đâu (hiển thị thật) | Tiết kiệm |
+|---|---|---|---|
+| `-600.webp` | 600px q68 | thẻ sản phẩm (ô 600×600) | 52,2 → 15,4 MB (**−70%**) |
+| `-800.webp` | 800px q72 | ảnh chính trang chi tiết (hiện ~640px) | 133 → 67,5 MB (**−49%**) |
+| `-88.webp` | 88px q75 | thumb gallery (hiện 54–68px) | 133 → 1,8 MB (**−99%**) |
+
+**Thumb gallery là lãng phí lớn nhất:** 9 ảnh gốc ~150 KB = 1,3 MB chỉ để
+hiện 9 ô 60×60. Nay 9 × ~1,5 KB.
+
+Ảnh gốc 1200px **vẫn giữ** cho lightbox (`data-full`). Cắt từ file đã có,
+**không tải lại mạng** → chạy được bất cứ lúc nào, 21 phút cho 2.982 biến thể.
+
+**Đo lại trang chi tiết:** 1.882 KB → **604 KB (−68%)**. Vẫn tải
+`catalog.json` 244 KB vì khối "Sản phẩm cùng danh mục" cần danh sách SP —
+**đã thử bỏ và phải revert** (mất related = mất nội dung SEO).
+
+Trong `app.js`: `imgHTML(m, alt, extra, mode)` với `mode` = `"card"` /
+`"main"` / `"thumb"`; không truyền mode = ảnh gốc (lightbox, og:image).
 
 ### 3.7 Template include (`src/templates/layout.mjs`)
 
@@ -391,7 +404,7 @@ prerender phải tự làm, vì trước đây `build.mjs` làm hộ khi ghi ra 
 
 ---
 
-## 4. Gate `check.mjs` — 728 assertion
+## 4. Gate `check.mjs` — 674 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

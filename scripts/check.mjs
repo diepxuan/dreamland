@@ -869,11 +869,13 @@ function expectedInCategory(catId) {
   const fakeNext = { getAttribute: () => "next" };
   box.dispatch("click", { target: { closest: (sel) => (sel === "[data-gal]" ? fakeNext : null) } });
   await tick(50);
-  check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3") && gal.innerHTML.includes("img-2.webp"));
+  /* Ảnh chính dùng biến thể -800 (hiện ~640px), thumb dùng -88 — nên kiểm
+   TÊN GỐC + hậu tố biến thể, không đòi đúng "img-2.webp" trần. */
+check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3") && /img-2(-\d+)?\.webp/.test(gal.innerHTML));
   const fakeThumb3 = { getAttribute: () => "2" };
   box.dispatch("click", { target: { closest: (sel) => (sel === "[data-gal-idx]" ? fakeThumb3 : null) } });
   await tick(50);
-  check("thư viện: bấm ảnh nhỏ thứ 3 sang ảnh 3 / 3", gal.innerHTML.includes("3 / 3") && gal.innerHTML.includes("img-3.webp"));
+  check("thư viện: bấm ảnh nhỏ thứ 3 sang ảnh 3 / 3", gal.innerHTML.includes("3 / 3") && /img-3(-\d+)?\.webp/.test(gal.innerHTML));
   const fakeZoom = { getAttribute: () => "zoom" };
   box.dispatch("click", { target: { closest: (sel) => (sel === "[data-gal]" ? fakeZoom : null) } });
   await tick(50);
@@ -1300,7 +1302,9 @@ function expectedInCategory(catId) {
           const full = join(d, e.name);
           if (e.isDirectory()) out.push(...walkWebp(full));
           /* Bỏ thumbnail -600.webp: đó là file phụ, không phải ảnh gốc. */
-          else if (e.name.endsWith(".webp") && !e.name.endsWith("-600.webp")) out.push(full);
+          /* Bỏ MỌI biến thể (-600/-800/-88): chỉ đếm ảnh gốc.
+             Dùng đúng 3 hậu tố — regex -\d+ sẽ khớp nhầm cả img-2.webp. */
+          else if (e.name.endsWith(".webp") && !/-(600|800|88)\.webp$/.test(e.name)) out.push(full);
         }
         return out;
       };
@@ -1362,10 +1366,17 @@ function expectedInCategory(catId) {
       /* src đứng TRƯỚC id="main-img" trong markup — lấy cả thẻ rồi bóc src. */
       const mainTag = (detHtml2.match(/<img[^>]*id="main-img"[^>]*>/) || [""])[0];
       const mainImg = (mainTag.match(/src="([^"]+)"/) || [])[1] || "";
+      /* Ảnh CHÍNH dùng -800 (hiện ~640px); 1200px chỉ cho lightbox (data-full).
+         Đo: ảnh gốc 109 KB TB, -800 giảm ~49%. */
       check(
-        "ảnh: ảnh CHÍNH trang chi tiết dùng ảnh gốc 1200px (không phải thumbnail)",
-        mainImg.includes("assets/img/products/tp-12/cover.webp") && !mainImg.includes("-600"),
+        "ảnh: ảnh CHÍNH trang chi tiết dùng biến thể -800 (không tải 1200px)",
+        mainImg.includes("assets/img/products/tp-12/cover-800.webp"),
         mainImg || "(không tìm thấy main-img)"
+      );
+      check(
+        "ảnh: lightbox vẫn có ảnh gốc 1200px (data-full)",
+        !!mainTag.match(/data-full="assets\/img\/products\/tp-12\/cover\.webp"/),
+        mainTag.slice(0, 140)
       );
     }
 

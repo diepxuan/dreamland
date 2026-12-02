@@ -217,6 +217,16 @@
     if (!s || !/\.webp$/.test(s)) return s;
     return s.replace(/\.webp$/, "-600.webp");
   }
+  /* Biến thể ảnh theo kích thước hiển thị THẬT (đo bằng Chromium):
+       ảnh chính gallery: hiện ~640px (mobile 586) → -800; 1200 chỉ cho lightbox
+       thumb gallery    : hiện 54-68px             → -88 (2x retina)
+     Thumb là phần lãng phí lớn nhất: 9 ảnh gốc ~150 KB = 1,3 MB chỉ để hiện
+     9 ô 60×60. Tổng 3 biến thể: 133 MB → 1,8 MB cho thumbs (giảm 99%). */
+  function sizedSrc(m, suffix) {
+    var s = localSrc(m);
+    if (!s || !/\.webp$/.test(s)) return s;
+    return s.replace(/\.webp$/, suffix + ".webp");
+  }
   function fallbackSrc(m) {
     var s = localSrc(m);
     return m && m.source_url && m.source_url !== s ? m.source_url : "";
@@ -225,11 +235,18 @@
      lỗi cả source_url -> hiện ảnh placeholder nội bộ (không ẩn,
      không vỡ giao diện). Sản phẩm không có media thì hiện
      placeholder ngay từ đầu. */
-  function imgHTML(m, alt, extra, useThumb) {
+  /* mode: undefined = ảnh gốc (lightbox, og:image)
+            "card"    = -600 (thẻ sản phẩm)
+            "main"    = -800 (ảnh chính trang chi tiết, hiện ~640px)
+            "thumb"   = -88  (thumb gallery, hiện 54-68px) */
+  function imgHTML(m, alt, extra, mode) {
     if (!m) {
       return '<img src="' + PLACEHOLDER + '" alt="' + esc(alt) + '"' + (extra || "") + ">";
     }
-    var src = useThumb ? thumbSrc(m) : localSrc(m);
+    var src = localSrc(m);
+    if (mode === "card") src = thumbSrc(m);
+    else if (mode === "main") src = sizedSrc(m, "-800");
+    else if (mode === "thumb") src = sizedSrc(m, "-88");
     var fb = fallbackSrc(m);
     return '<img src="' + esc(src) + '"' +
       (fb ? ' data-fallback="' + esc(fb) + '"' : "") +
@@ -404,7 +421,7 @@
     return (
       '<article class="card">' +
       '<a href="' + esc(productUrl(p)) + '" aria-label="' + esc(p.name) + '">' +
-      imgHTML(coverM, p.name + " — " + (p.sku || p.id), ' loading="lazy" width="600" height="600"' + (isOOS(p) ? ' class="oos-img"' : ""), true) +
+      imgHTML(coverM, p.name + " — " + (p.sku || p.id), ' loading="lazy" width="600" height="600"' + (isOOS(p) ? ' class="oos-img"' : ""), "card") +
       "</a>" +
       oos +
       '<div class="card-body">' +
@@ -1229,7 +1246,7 @@
       return (
         '<div class="main-wrap">' +
         '<button type="button" class="main-btn" data-gal="zoom" aria-label="Bấm để xem ảnh lớn">' +
-        imgHTML(m, p.name + " — " + (p.sku || p.id), ' id="main-img" class="main-img"') +
+        imgHTML(m, p.name + " — " + (p.sku || p.id), ' id="main-img" class="main-img" data-full="' + esc(localSrc(m)) + '"', "main") +
         "</button>" +
         nav +
         "</div>" +
@@ -1238,7 +1255,7 @@
             media.map(function (x, i) {
               return (
                 '<button type="button" data-gal-idx="' + i + '" class="' + (i === galIndex ? "active" : "") + '" aria-label="Ảnh ' + (i + 1) + '">' +
-                imgHTML(x, "", ' loading="lazy"') + "</button>"
+                imgHTML(x, "", ' loading="lazy"', "thumb") + "</button>"
               );
             }).join("") +
             "</div>"

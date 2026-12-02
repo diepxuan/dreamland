@@ -7,6 +7,43 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #36 — Ảnh: 3 kích thước theo đúng chỗ hiển thị (trang chi tiết −68%)
+
+Sau khi đo bằng Chromium thật, phát hiện 3 chỗ tải ảnh 1200px cho khung nhỏ
+hơn nhiều:
+
+| Chỗ hiển thị | Kích thước thật | Ảnh đang tải | Nay |
+|---|---|---|---|
+| Thẻ sản phẩm | 600×600 | 1200px | `-600` (đã có từ #28) |
+| Ảnh chính trang chi tiết | **~640px** (mobile 586) | **1200px** | `-800` |
+| Thumb gallery | **54–68px** | **1200px** | `-88` |
+
+**Thumb gallery là lãng phí lớn nhất:** 9 ảnh × ~150 KB = **1,3 MB** chỉ để
+hiện 9 ô 60×60. Nay 9 × ~1,5 KB (giảm 99%).
+
+`scripts/thumbs.mjs` mở rộng sinh 3 biến thể (`-600`/`-800`/`-88`), tổng
+**2.982 file**, 21 phút, cắt từ ảnh đã có (**không tải lại mạng**).
+
+Ảnh gốc 1200px vẫn dùng cho lightbox qua `data-full`.
+
+**Đo lại trang chi tiết:** **1.882 KB → 604 KB (−68%)**.
+
+**Đã thử và PHẢI REVERT:** bỏ `catalog.json` khỏi trang chi tiết (dùng
+`loadShell`) — tưởng tiết kiệm được 244 KB nhưng **mất khối "Sản phẩm cùng
+danh mục"** (cần danh sách SP để lọc theo danh mục) → mất nội dung SEO ở cả
+516 trang. Đã thử 3 cách (sleep 300ms, chờ đến khi có nội dung, tách
+`relatedHTML`) đều không ổn: cách chờ làm prerender **17,5 phút** thay vì 30
+giây. Kết luận: **giữ `loadData` cho trang chi tiết**, chỉ tối ưu ảnh.
+
+**Gate:** sửa 4 assertion cho biến thể ảnh + đếm ảnh gốc (loại `-600/-800/-88`,
+dùng đúng 3 hậu tố — regex `-\d+` khớp nhầm `img-2.webp`). 674 PASS.
+
+**Test ngược:** trả ảnh chính về 1200px → 2 assertion FAIL đúng chỗ.
+
+**Chromium:** ảnh chính 800px, thumb 88px, lightbox 1200px, SPA không reload,
+0 JS error.
+
+
 ### #35 — Bỏ hoàn toàn URL cũ `?sku=` / `?cat=`
 
 Anh chốt: link cũ không cần giữ, xoá triệt để.
