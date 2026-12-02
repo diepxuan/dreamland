@@ -309,6 +309,12 @@ async function buildProductPage(p) {
   let html = TEMPLATE_DETAIL;
   html = replaceInner(html, "product-detail", byId["product-detail"].innerHTML);
   html = replaceInner(html, "breadcrumb-detail", byId["breadcrumb-detail"].innerHTML);
+  /* Khối "Sản phẩm cùng danh mục" nằm NGOÀI #product-detail (id riêng
+     #related-wrap) nên phải thay riêng — trước đây nằm trong product-detail
+     nên tự có. */
+  if (byId["related-wrap"]) {
+    html = replaceInner(html, "related-wrap", byId["related-wrap"].innerHTML);
+  }
   /* Không có element page-title ở san-pham.html: <h1> tên SP nằm trong
      renderInfo() và đã vào product-detail ở trên. */
 
