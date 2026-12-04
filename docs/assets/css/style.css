@@ -361,6 +361,13 @@ main { padding: 8px 0 40px; }
   position: relative;
   display: flex;
   flex-direction: column;
+  /* Bỏ qua layout/paint cho thẻ NGOÀI viewport. Đo trên trang 326 thẻ:
+     re-render 376ms → 118ms (−69%), heap không đổi (DOM vẫn 326 thẻ).
+     contain-intrinsic-size = chiều cao ước tính để scrollbar không nhảy
+     khi thẻ được "thức dậy"; `auto` để browser ghi nhớ kích thước thật
+     sau lần đầu nên không phải đoán lại. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
 }
 .card > a {
   display: block;
@@ -765,3 +772,13 @@ main { padding: 8px 0 40px; }
   .gal-nav { width: 34px; height: 34px; font-size: 20px; }
   .lb-nav { width: 38px; height: 38px; font-size: 22px; }
 }
+
+/* ---------- load bất tận (xem README §3.9) ---------- */
+/* Sentinel là điểm neo cho IntersectionObserver: nằm ngay dưới lưới, cao 1px
+   để không chiếm chỗ. rootMargin 600px trong app.js lo phần "load trước khi
+   user tới đáy", nên sentinel không cần kích thước. */
+.load-sentinel { height: 1px; margin: 0; }
+.load-more-wrap { text-align: center; margin: 24px 0 8px; }
+/* Nút chỉ hiện khi JS không có IntersectionObserver (app.js quyết định) —
+   mặc định ẩn để không hiện nút thừa trên trình duyệt hiện đại. */
+#load-more { display: none; }

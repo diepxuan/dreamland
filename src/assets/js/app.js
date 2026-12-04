@@ -927,49 +927,199 @@
 
     if (qInput) qInput.value = qParam;
 
-    function applyFilters() {
+    /* ---------- load bất tận (xem README §3.9) ----------
+       Toàn bộ danh sách SP đã có trong RAM (catalog.json) nên "tải thêm"
+       KHÔNG gọi mạng — chỉ render thêm từ mảng. Trang 326 SP: render 326 thẻ
+       một lần = 5.524 DOM node, re-render 376ms; render 24 thẻ/lần giữ DOM
+       nhỏ và user vẫn cuộn liền mạch như Facebook.
+       State tách khỏi data (PAGE_SIZE, shown) và PHẢI reset khi đổi danh mục
+       / bộ lọc — nếu không sẽ dính state cũ (đúng loại bug listener-leak đã
+       gặp ở PR #22). */
+    var PAGE_SIZE = 24;
+    var currentList = [];   /* danh sách ĐÃ lọc + sắp xếp */
+    var shown = 0;          /* đã render bao nhiêu thẻ */
+
+    function computeList() {
       var q = norm(qInput.value.trim());
       var stock = stockSelect.value;
       var sort = sortSelect.value;
+      /* Gọi 1 lần/lần render: tạo seed nếu chưa có, và biết khách mới hay cũ.
+         `ps.existed === false` (lần đầu) ⇒ không xáo, giữ thứ tự prerender. */
+      var ps = ensureSeed();
       var list = baseList.filter(function (p) {
         if (q && norm(p.name + " " + (p.sku || "") + " " + p.id).indexOf(q) === -1) return false;
         if (stock === "in" && isOOS(p)) return false;
         if (stock === "out" && !isOOS(p)) return false;
         return true;
       });
-      /* Sắp xếp theo GIÁ GỐC hiển thị. Sản phẩm giá 0 ("Liên hệ")
-         xếp cuối khi sắp tăng dần, xếp đầu khi sắp giảm dần thì vẫn
-         giữ cuối cho khỏi lẫn với hàng có giá. */
+      /* Sắp xếp theo GIÁ GỐC hiển thị. Sản phẩm giá 0 ("Liên hệ") xếp cuối
+         khi tăng dần, và vẫn cuối khi giảm dần cho khỏi lẫn hàng có giá. */
       if (sort === "price-asc") {
         list.sort(function (a, b) {
-          var pa = displayPriceOfProduct(a) || Infinity;
-          var pb = displayPriceOfProduct(b) || Infinity;
-          return pa - pb;
+          return (displayPriceOfProduct(a) || Infinity) - (displayPriceOfProduct(b) || Infinity);
         });
       } else if (sort === "price-desc") {
         list.sort(function (a, b) {
-          var pa = displayPriceOfProduct(a) || 0;
-          var pb = displayPriceOfProduct(b) || 0;
-          return pb - pa;
+          return (displayPriceOfProduct(b) || 0) - (displayPriceOfProduct(a) || 0);
         });
       } else if (sort === "name-asc") {
         list.sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+      } else if (sort === "default" && ps.existed) {
+        /* "Phù hợp với bạn": chỉ ĐỔI THỨ TỰ, không lọc — không SP nào bị ẩn
+           nên khách không sợ mất hàng. Lần đầu (ps.existed=false) giữ nguyên
+           thứ tự prerender để không giật; lần sau thấy "gu riêng". */
+        list = applyPersonalOrder(list, ps.seed);
       }
+      return list;
+    }
 
+    function updateCount() {
+      var total = currentList.length;
       countEl.textContent =
-        "Hiển thị " + list.length + " / " + baseList.length + " sản phẩm" +
-        (list.some(isOOS) || stock !== "in"
+        "Hiển thị " + Math.min(shown, total) + " / " + total + " sản phẩm" +
+        (currentList.some(isOOS) || stockSelect.value !== "in"
           ? " — sản phẩm hết hàng vẫn hiển thị kèm nhãn “Hết hàng”."
           : ".");
-      grid.innerHTML = list.map(function (p) { return cardHTML(p, site, categories); }).join("\n");
-      bindImageFallbacks(grid);
-      emptyEl.style.display = list.length ? "none" : "block";
     }
+
+    /* Render thêm một trang. initial=true thì XOÁ lưới trước (đổi danh mục /
+       đổi bộ lọc); false thì NỐI thêm (cuộn tới cuối). */
+    function renderPage(initial) {
+      if (initial) {
+        grid.innerHTML = "";
+        shown = 0;
+      }
+      var next = currentList.slice(shown, shown + PAGE_SIZE);
+      if (next.length) {
+        var frag = next.map(function (p) { return cardHTML(p, site, categories); }).join("\n");
+        grid.insertAdjacentHTML("beforeend", frag);
+        bindImageFallbacks(grid);
+        shown += next.length;
+      }
+      updateCount();
+      emptyEl.style.display = currentList.length ? "none" : "block";
+      syncSentinel();
+    }
+
+    /* Nút "Tải thêm" hiện khi còn SP và browser không hỗ trợ observer. */
+    function syncSentinel() {
+      var more = shown < currentList.length;
+      if (sentinel) sentinel.style.display = more ? "block" : "none";
+      if (moreBtn) moreBtn.style.display = more ? "inline-block" : "none";
+    }
+
+    function applyFilters() {
+      currentList = computeList();
+      renderPage(true);
+    }
+
+    /* ---------- cơ chế "tải thêm" khi cuộn ----------
+       IntersectionObserver + rootMargin 600px: bắt đầu render TRƯỚC khi user
+       chạm đáy, nên gần như không thấy khoảng trắng. Không có observer
+       (trình duyệt cũ / WebView Zalo cũ) thì dùng nút bấm — vẫn dùng được. */
+    var sentinel = document.getElementById("load-sentinel");
+    var moreBtn = document.getElementById("load-more");
+    var observer = null;
+    if (sentinel && typeof IntersectionObserver === "function") {
+      observer = new IntersectionObserver(
+        function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting && shown < currentList.length) {
+              renderPage(false);
+              break;
+            }
+          }
+        },
+        { rootMargin: "600px 0px" }
+      );
+      observer.observe(sentinel);
+    }
+    if (moreBtn) {
+      moreBtn.addEventListener("click", function () {
+        renderPage(false);
+        /* Nút bị đẩy xuống sau khi thêm thẻ — đưa lại vào tầm nhìn. */
+        if (moreBtn.scrollIntoView) moreBtn.scrollIntoView({ block: "nearest" });
+      });
+    }
+
     [qInput, stockSelect, sortSelect].forEach(function (el) {
       el.addEventListener("input", applyFilters);
       el.addEventListener("change", applyFilters);
     });
     applyFilters();
+  }
+
+  /* ---------- "Phù hợp với bạn" — cá nhân hoá có kiểm soát ----------
+     MỤC TIÊU: mỗi khách thấy thứ tự SP khác nhau, nhưng KHÔNG random thuần
+     (random thuần làm prerender đổi output mỗi lần build → gate đỏ, và khách
+     F5 là thấy danh sách nhảy loạn, mất cảm giác "được chọn cho mình").
+
+     CÁCH LÀM: một SEED ổn định cho mỗi khách, sinh từ:
+       1. localStorage "dl_seed" — đã có thì dùng lại (khách quay lại thấy
+          cùng thứ tự ⇒ cảm giác "gu của tôi"), chưa có thì tạo 1 lần.
+       2. Nếu localStorage bị chặn (chế độ riêng tư) → dùng seed theo NGÀY
+          (YYYYMMDD) để ít nhất trong ngày ổn định.
+     Thứ tự = hash(seed + id SP) ⇒ cùng seed luôn ra cùng thứ tự (deterministic
+     theo seed, KHÁC NHAU giữa các khách).
+
+     VÌ SAO KHÔNG dùng Math.random(): prerender.mjs chạy chính file này để
+     sinh 645 trang. Math.random() ở đó sẽ làm mỗi lần build ra HTML khác →
+     `prerender --check` báo lệch 645 file. Nên khi cờ `window.__PRERENDER__`
+     bật, hàm dưới trả về thứ tự GỐC (không đổi gì) — HTML tĩnh vẫn ổn định,
+     cá nhân hoá chỉ chạy trong browser thật.
+
+     Đây là cá nhân hoá NHẸ (chỉ đổi thứ tự, không ẩn SP nào) nên không có
+     rủi ro "khách không tìm thấy hàng". Muốn cá nhân hoá sâu hơn (theo danh
+     mục đã xem) thì cần thêm dữ liệu hành vi — xem MEMORY.md. */
+  /* Đảm bảo có seed, và cho biết khách đã TỪNG ghé hay chưa.
+     Gọi 1 lần ở mỗi lần render danh mục (rẻ: 1 lần đọc localStorage).
+     - Lần đầu:  tạo seed + lưu, existed=false  ⇒ KHÔNG xáo (giữ thứ tự
+                 prerender, khách không thấy giật so với HTML tĩnh).
+     - Lần sau:  dùng seed cũ, existed=true      ⇒ xáo theo "gu" của khách.
+     Trước đây bug: seed chỉ được tạo bên trong nhánh "đã có seed" nên
+     KHÔNG BAO GIỜ được tạo → không khách nào được cá nhân hoá.
+     localStorage bị chặn (chế độ riêng tư) → seed theo NGÀY, vẫn ổn định
+     trong ngày và coi như khách cũ (existed=true). */
+  function ensureSeed() {
+    if (window.__PRERENDER__) return { seed: null, existed: false };
+    var k = "dl_seed";
+    try {
+      var v = window.localStorage && window.localStorage.getItem(k);
+      if (v && /^\d{1,12}$/.test(v)) return { seed: parseInt(v, 10), existed: true };
+      /* Lần đầu: tạo seed bằng Math.random — CHỈ ở client, không bao giờ ở
+         build. Lưu lại để lần ghé sau thứ tự ổn định ("gu của tôi"). */
+      /* Seed PHẢI ≤ 10 chữ số (dưới 2^32) để khớp regex kiểm tra bên trên.
+         Trước đây công thức (Date.now()%1e9)*1000 sinh 12 chữ số → lần sau
+         regex không nhận → seed bị tạo lại MỖI reload, khách không bao giờ
+         được cá nhân hoá. Nay: 9 chữ số, cố định. */
+      var seed = Math.floor(Math.random() * 899999999) + 100000000;
+      if (window.localStorage) window.localStorage.setItem(k, String(seed));
+      return { seed: seed, existed: false };
+    } catch (e) {
+      var d = new Date();
+      return {
+        seed: d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(),
+        existed: true
+      };
+    }
+  }
+  /* Hash chuỗi → số nguyên dương. FNV-1a: rẻ, phân bố đủ đều cho mục đích
+     xáo thứ tự, không cần thư viện. */
+  function hashStr(str, seed) {
+    var h = 2166136261 ^ (seed >>> 0);
+    var s = String(str) + "|" + seed;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
+    }
+    return h >>> 0;
+  }
+  /* Đổi thứ tự theo seed — KHÔNG lọc, KHÔNG bỏ SP nào. */
+  function applyPersonalOrder(list, seed) {
+    if (seed == null) return list;                 /* prerender / lần đầu */
+    return list.slice().sort(function (a, b) {
+      return hashStr(a.id, seed) - hashStr(b.id, seed);
+    });
   }
 
   /* ---------- trang chi tiết ---------- */

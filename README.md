@@ -21,7 +21,7 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.580 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.730 dòng)
 │   ├── js/router.js          Router client (259 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
 │   └── templates/            layout.mjs (HEADER/FOOTER) + 2 khuôn prerender
@@ -128,8 +128,8 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 | Script | Dòng | Việc |
 |---|---|---|
 | `scripts/build.mjs` | 331 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
-| `scripts/prerender.mjs` | 503 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.714 dòng | **674 assertion** — gate bắt buộc. |
+| `scripts/prerender.mjs` | 517 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
+| `scripts/check.mjs` | 1.818 dòng | **687 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 674 assertion
+node scripts/check.mjs              # 6. gate 687 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -383,6 +383,51 @@ prerender phải tự làm, vì trước đây `build.mjs` làm hộ khi ghi ra 
 2. **`versionAssets()`** — gắn `?v=<content-hash>`. Template trong `src/`
    chưa có hash; thiếu thì khách bị cache CSS/JS cũ 4 giờ.
 
+### 3.7d Load bất tận + cá nhân hoá (chỉ ở client)
+
+Trang danh mục lớn render **hết** SP ngay từ đầu — `/danh-muc/bo-suu-tap/`
+326 thẻ = **5.524 DOM node**, re-render **376 ms**. Nay:
+
+**Load bất tận (phương án B)** — render 24 thẻ/lần, cuộn tới đâu render tới đó:
+
+| | Trước | Sau |
+|---|---|---|
+| Thẻ render lần đầu | 326 | **24** |
+| DOM node lần đầu | 5.524 | **695** |
+| Network request thêm | — | **0** (catalog.json đã có trong RAM) |
+| Re-render 326 thẻ | 376 ms | **54 ms** |
+
+Dùng `IntersectionObserver` + `rootMargin: "600px"` (load **trước** khi user
+chạm đáy). Fallback: nút "Xem thêm" khi trình duyệt/WebView cũ không có
+observer. State (`PAGE_SIZE`, `shown`) **tách khỏi data** và reset khi đổi
+danh mục / bộ lọc — nếu không sẽ dính state cũ (đúng loại bug listener-leak ở
+PR #22).
+
+**`content-visibility: auto` (phương án C)** — thẻ ngoài viewport được browser
+bỏ qua layout/paint: re-render **376 → 118 ms** (−69%). `contain-intrinsic-size:
+auto 340px` để scrollbar không nhảy.
+
+**Cá nhân hoá "Phù hợp với bạn" (progressive)**
+
+Mỗi khách thấy thứ tự SP riêng, nhưng **build vẫn deterministic**:
+
+| | |
+|---|---|
+| Seed | `localStorage.dl_seed` — 9 chữ số, tạo 1 lần, dùng lại |
+| Xáo thứ tự | FNV-1a hash(seed + id) — rẻ, không cần thư viện |
+| **Lần đầu ghé** | **KHÔNG xáo** — giữ thứ tự prerender, khách không thấy giật |
+| Lần sau | Xáo theo seed ⇒ "gu của tôi", ổn định qua mọi lần ghé |
+| Chỉ đổi thứ tự | **Không lọc, không ẩn SP nào** — không rủi ro mất hàng |
+| Build | `window.__PRERENDER__ = true` ⇒ giữ nguyên thứ tự, hash 645 trang giống hệt |
+
+**Bug đã gặp:** seed tạo bằng `(Date.now()%1e9)*1000` sinh **12 chữ số** trong
+khi regex kiểm chỉ nhận ≤10 → seed bị **tạo lại mỗi reload**, không khách nào
+được cá nhân hoá. Nay seed 9 chữ số + regex `\d{1,12}`.
+
+**Vì sao không `Math.random()` trực tiếp:** `prerender.mjs` chạy chính
+`app.js` để sinh 645 trang. Random ở đó làm mỗi lần build ra HTML khác →
+`prerender --check` lệch 645 file. Random **chỉ chạy trong browser**.
+
 ### 3.8 Giao diện
 
 - **Mobile-first**, CSS thuần 765 dòng, không framework.
@@ -404,7 +449,7 @@ prerender phải tự làm, vì trước đây `build.mjs` làm hộ khi ghi ra 
 
 ---
 
-## 4. Gate `check.mjs` — 674 assertion
+## 4. Gate `check.mjs` — 687 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

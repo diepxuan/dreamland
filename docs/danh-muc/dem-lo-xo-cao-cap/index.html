@@ -101,7 +101,7 @@
   ]
 }
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=60e23a1321">
+<link rel="stylesheet" href="assets/css/style.css?v=4e53da31dd">
 <script>window.__ROOT__ = "./"; window.__DATA_BASE__ = "data/";</script>
 </head>
 <body data-page="category">
@@ -155,7 +155,7 @@
       <div>
         <label for="filter-sort">Sắp xếp</label>
         <select id="filter-sort">
-          <option value="default">Mặc định</option>
+          <option value="default">Phù hợp với bạn</option>
           <option value="price-asc">Giá tăng dần</option>
           <option value="price-desc">Giá giảm dần</option>
           <option value="name-asc">Tên A–Z</option>
@@ -165,6 +165,12 @@
 
     <p class="result-count" id="result-count">Hiển thị 1 / 1 sản phẩm.</p>
     <div class="grid" id="product-grid"><article class="card"><a href="./san-pham/dem-lo-xo-luxury/" aria-label="Đệm lò xo Luxury"><img src="assets/img/products/dem-lo-xo-luxury/cover-600.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2025/07/DEM-LO-XO-LUXURY-01.jpg" alt="Đệm lò xo Luxury — dem-lo-xo-luxury" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/dem-lo-xo-luxury/">Đệm lò xo Luxury</a></h3><p class="sku">Mã: dem-lo-xo-luxury</p><p class="price">7.380.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Đệm lò xo cao cấp</li><li><b>Biến thể:</b> 4 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20%C4%90%E1%BB%87m%20l%C3%B2%20xo%20Luxury%20(M%C3%A3%3A%20dem-lo-xo-luxury)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/dem-lo-xo-luxury/">Xem chi tiết</a></div></div></article></div>
+    <!-- Load bất tận: sentinel nằm ngay dưới lưới, observer theo dõi nó để
+         render thêm 24 thẻ mỗi khi user cuộn gần tới. Nút "Tải thêm" là
+         fallback cho trình duyệt không có IntersectionObserver (WebView cũ
+         trong Zalo/Facebook) — CSS ẩn nút khi observer hoạt động thì JS bật. -->
+    <div id="load-sentinel" class="load-sentinel" aria-hidden="true"></div>
+    <p class="load-more-wrap"><button type="button" id="load-more" class="btn btn-ghost">Xem thêm sản phẩm</button></p>
     <div class="empty" id="empty-state" style="display:none">
       <p><b>Không tìm thấy sản phẩm nào phù hợp.</b></p>
       <p>Thử bỏ bớt bộ lọc hoặc tìm bằng mã sản phẩm khác. Cần tư vấn thêm, nhắn Zalo cho showroom nhé.</p>
@@ -221,7 +227,7 @@
   </div>
 </footer>
 
-<script src="assets/js/app.js?v=42363e7830"></script>
+<script src="assets/js/app.js?v=69629d6b31"></script>
 <script src="assets/js/router.js?v=1d0d240f0b"></script>
 </body>
 </html>

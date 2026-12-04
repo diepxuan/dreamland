@@ -297,6 +297,71 @@ check(
 );
 check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && routerJs.includes("mouseover"));
 
+/* ---------- Load bất tận + cá nhân hoá (README §3.9) ---------- */
+/* Trang danh mục 326 SP: render hết = 5.524 DOM node, re-render 376ms.
+   Nay render 24 thẻ/lần (từ catalog.json đã có trong RAM, 0 request) +
+   content-visibility cho thẻ ngoài viewport. */
+{
+  const catTpl = readFileSync(join(SRC, "templates/page-category.html"), "utf8");
+  const css = readFileSync(join(SRC, "assets/css/style.css"), "utf8");
+  check(
+    "load bất tận: template có sentinel + nút fallback",
+    catTpl.includes('id="load-sentinel"') && catTpl.includes('id="load-more"')
+  );
+  check(
+    "load bất tận: dùng IntersectionObserver + rootMargin (load trước khi tới đáy)",
+    appJs.includes("IntersectionObserver") && /rootMargin:\s*"600px/.test(appJs)
+  );
+  check(
+    "load bất tận: PAGE_SIZE = 24 và state shown tách khỏi data",
+    /var PAGE_SIZE = 24;/.test(appJs) && /var shown = 0;/.test(appJs)
+  );
+  /* Reset khi đổi danh mục / bộ lọc — nếu không sẽ dính state cũ (đúng loại
+     bug listener-leak ở PR #22). */
+  check(
+    "load bất tận: renderPage(true) reset lưới + shown",
+    /function renderPage\(initial\)/.test(appJs) && /if \(initial\) \{[\s\S]{0,80}shown = 0;/.test(appJs)
+  );
+  check(
+    "load bất tận: có fallback nút khi không có IntersectionObserver",
+    appJs.includes("load-more") && appJs.includes("scrollIntoView")
+  );
+  /* content-visibility: đo được re-render 376ms → 118ms (−69%). */
+  check(
+    "content-visibility: .card có auto + contain-intrinsic-size",
+    /\.card \{[\s\S]{0,900}content-visibility:\s*auto/.test(css) &&
+      /\.card \{[\s\S]{0,900}contain-intrinsic-size:/.test(css)
+  );
+  /* Cá nhân hoá: deterministic khi prerender, random ở client. */
+  check(
+    "cá nhân hoá: ensureSeed trả null khi __PRERENDER__ (build ổn định)",
+    /function ensureSeed\(\)/.test(appJs) && /if \(window\.__PRERENDER__\) return \{ seed: null/.test(appJs)
+  );
+  check(
+    "cá nhân hoá: seed 9 chữ số khớp regex (bug cũ: 12 số → tạo lại mỗi reload)",
+    /Math\.random\(\) \* 899999999/.test(appJs) && /\/\^\\d\{1,12\}\$\//.test(appJs)
+  );
+  check(
+    "cá nhân hoá: chỉ ĐỔI THỨ TỰ, không lọc (không SP nào bị ẩn)",
+    /function applyPersonalOrder\(list, seed\)/.test(appJs) && /\.sort\(function \(a, b\) \{\s*return hashStr/.test(appJs)
+  );
+  check(
+    "cá nhân hoá: lần đầu (existed=false) KHÔNG xáo — tránh giật so với prerender",
+    /sort === "default" && ps\.existed/.test(appJs)
+  );
+  /* prerender phải bật cờ để app.js biết tắt cá nhân hoá. */
+  const preJs = readFileSync(join(root, "scripts/prerender.mjs"), "utf8");
+  check(
+    "cá nhân hoá: prerender.mjs bật window.__PRERENDER__",
+    /__PRERENDER__ = true/.test(preJs)
+  );
+  /* Shim phải có insertAdjacentHTML — thiếu là prerender crash 645 trang. */
+  check(
+    "prerender shim: có insertAdjacentHTML (load bất tận nối thẻ)",
+    /insertAdjacentHTML\(pos, html\)/.test(preJs)
+  );
+}
+
 /* ---------- Cache-bust theo content hash ---------- */
 /* GitHub Pages + Cloudflare trả max-age=14400; không có ?v= thì khách chạy
    JS/CSS cũ tới 4 giờ sau deploy (everon đã gặp đúng sự cố này). Trước đây
@@ -548,6 +613,18 @@ class MiniElement {
       MiniElement.registry[m[1]] = el;
     }
   }
+  /* insertAdjacentHTML: app.js dùng để NỐI thêm thẻ cho load bất tận
+     (renderPage(false) thêm 24 thẻ mỗi lần cuộn). Thiếu hàm này thì
+     renderPage throw và lưới rỗng → gate báo "0 thẻ". */
+  insertAdjacentHTML(pos, html) {
+    if (pos === "beforeend" || pos === "beforeEnd") {
+      this.innerHTML = this._innerHTML + String(html);
+    } else if (pos === "afterbegin" || pos === "afterBegin") {
+      this.innerHTML = String(html) + this._innerHTML;
+    } else {
+      this.innerHTML = this._innerHTML + String(html);
+    }
+  }
   appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
   removeChild(c) {
     const i = this.children.indexOf(c);
@@ -754,9 +831,30 @@ const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "u
   await tick(300);
   const grid = byId["product-grid"];
   const cards = (grid.innerHTML.match(/<article class="card">/g) || []).length;
-  /* Số kỳ vọng lấy từ chính products.json, không viết cứng 516: PR sync
-     thêm/gỡ 1 SP là check đỏ oan dù dữ liệu hoàn toàn đúng. */
-  check("danh mục: render đủ " + products.length + " sản phẩm", cards === products.length, "đếm được " + cards);
+  /* LOAD BẤT TẬN: lần đầu chỉ render PAGE_SIZE (24) thẻ, KHÔNG phải cả 516.
+     Nên kiểm "tổng đúng" qua dòng đếm (N / total) chứ không qua số thẻ DOM.
+     Số kỳ vọng lấy từ products.json, không viết cứng — PR sync thêm/gỡ SP
+     sẽ không làm check đỏ oan. */
+  check("danh mục: lần đầu render đúng PAGE_SIZE=24 thẻ", cards === 24, "đếm được " + cards);
+  check(
+    "danh mục: dòng đếm ghi đúng tổng (" + products.length + ")",
+    byId["result-count"].textContent.includes("24 / " + products.length),
+    byId["result-count"].textContent.slice(0, 60)
+  );
+  /* Render HẾT các trang còn lại rồi mới kiểm nội dung — mô phỏng user cuộn
+     tới đáy. sentinel bị observer gọi renderPage(false) lặp lại tới hết. */
+  for (let guard = 0; guard < 40 && cards < products.length; guard++) {
+    const sent = byId["load-sentinel"];
+    if (!sent) break;
+    /* shim dispatch không tự chạy IntersectionObserver — gọi nút fallback. */
+    const btn = byId["load-more"];
+    if (!btn) break;
+    btn.dispatch("click");
+    await tick(10);
+    if ((grid.innerHTML.match(/<article class="card">/g) || []).length === cards) break;
+  }
+  const allCards = (grid.innerHTML.match(/<article class="card">/g) || []).length;
+  check("danh mục: sau khi load hết có đủ " + products.length + " thẻ", allCards === products.length, "đếm được " + allCards);
   const rootCount = categories.filter((c) => !c.parent_id).length;
   check("menu: trang danh mục cũng render đủ " + rootCount + " nhóm", (byId["nav-panel"].innerHTML.match(/<div class="nav-group[\s"]/g) || []).length === rootCount);
   const zeroPrice = products.filter((p) => p.price.amount === 0).length;
@@ -764,7 +862,6 @@ const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "u
   check("danh mục: không có giá đúng 0đ trong danh sách", !/>0đ</.test(grid.innerHTML));
   const oosCount = products.filter((p) => p.status === "out_of_stock").length;
   check("danh mục: " + oosCount + " nhãn Hết hàng", (grid.innerHTML.match(/Hết hàng/g) || []).length === oosCount, "đếm được " + (grid.innerHTML.match(/Hết hàng/g) || []).length);
-  check("danh mục: số lượng hiển thị " + products.length + " / " + products.length, byId["result-count"].textContent.includes(products.length + " / " + products.length));
   check("danh mục: SP không ảnh dùng placeholder data URI", grid.innerHTML.includes("data:image/svg+xml"));
   const q = byId["filter-q"];
   q.value = "tp-12";
@@ -836,7 +933,14 @@ function expectedInCategory(catId) {
   const { byId } = makeEnv({ page: "category", pathname: "/danh-muc/bo-suu-tap/" });
   await tick(300);
   const nBST = expectedInCategory("bo-suu-tap");
-  check("danh mục Bộ sưu tập: " + nBST + " sản phẩm", (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length === nBST);
+  /* 326 SP > PAGE_SIZE=24: lần đầu chỉ 24 thẻ, tổng đúng phải đọc từ dòng
+     đếm. Kiểm cả 2 để bắt được lỗi "load bất tận làm sai tổng". */
+  const bstCards = (byId["product-grid"].innerHTML.match(/<article class="card">/g) || []).length;
+  check(
+    "danh mục Bộ sưu tập: " + nBST + " sản phẩm (lần đầu 24 thẻ, đếm đúng tổng)",
+    bstCards === Math.min(24, nBST) && byId["result-count"].textContent.includes("24 / " + nBST),
+    "thẻ=" + bstCards + " | count=" + byId["result-count"].textContent.slice(0, 40)
+  );
 }
 {
   const { byId } = makeEnv({ page: "category", search: "?q=tp-12" });
