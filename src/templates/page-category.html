@@ -133,7 +133,7 @@
       <div>
         <label for="filter-sort">Sắp xếp</label>
         <select id="filter-sort">
-          <option value="default">Mặc định</option>
+          <option value="default">Phù hợp với bạn</option>
           <option value="price-asc">Giá tăng dần</option>
           <option value="price-desc">Giá giảm dần</option>
           <option value="name-asc">Tên A–Z</option>
@@ -143,6 +143,12 @@
 
     <p class="result-count" id="result-count">Đang tải sản phẩm…</p>
     <div class="grid" id="product-grid"></div>
+    <!-- Load bất tận: sentinel nằm ngay dưới lưới, observer theo dõi nó để
+         render thêm 24 thẻ mỗi khi user cuộn gần tới. Nút "Tải thêm" là
+         fallback cho trình duyệt không có IntersectionObserver (WebView cũ
+         trong Zalo/Facebook) — CSS ẩn nút khi observer hoạt động thì JS bật. -->
+    <div id="load-sentinel" class="load-sentinel" aria-hidden="true"></div>
+    <p class="load-more-wrap"><button type="button" id="load-more" class="btn btn-ghost">Xem thêm sản phẩm</button></p>
     <div class="empty" id="empty-state" style="display:none">
       <p><b>Không tìm thấy sản phẩm nào phù hợp.</b></p>
       <p>Thử bỏ bớt bộ lọc hoặc tìm bằng mã sản phẩm khác. Cần tư vấn thêm, nhắn Zalo cho showroom nhé.</p>

@@ -7,6 +7,59 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #37 — Load bất tận (B+C) + cá nhân hoá "Phù hợp với bạn"
+
+Anh yêu cầu cơ chế load bất tận như Facebook nhưng không tốn tài nguyên, và
+dữ liệu tự đổi theo khách.
+
+**Đo hiện trạng trước khi làm:** `/danh-muc/bo-suu-tap/` 326 SP render hết
+→ **5.524 DOM node**, re-render **376 ms**, heap 10 MB. Ảnh đã lazy đúng
+(28/329 tải khi không cuộn) — vấn đề là DOM, không phải ảnh.
+
+**B — Infinite scroll:** render 24 thẻ/lần từ `catalog.json` đã có trong RAM
+(**0 network request**). `IntersectionObserver` + `rootMargin 600px` để load
+trước khi chạm đáy. Có nút "Xem thêm" làm fallback cho WebView cũ.
+
+**C — `content-visibility: auto`:** thẻ ngoài viewport bỏ qua layout/paint.
+Re-render 376 → **118 ms** (−69%). `contain-intrinsic-size: auto 340px` để
+scrollbar không nhảy.
+
+Kết quả: lần đầu **24 thẻ / 695 node** (từ 326 / 5.524), re-render 326 thẻ
+**54 ms**.
+
+**Cá nhân hoá:** seed 9 chữ số trong `localStorage`, xáo bằng FNV-1a
+hash(seed+id). Progressive: lần đầu ghé **không xáo** (giữ thứ tự prerender,
+không giật), lần sau mới thấy "gu riêng". Chỉ đổi thứ tự, **không ẩn SP nào**.
+
+**Build vẫn deterministic:** `window.__PRERENDER__ = true` trong shim khiến
+`ensureSeed()` trả null → thứ tự gốc. Kiểm chứng: chạy prerender 2 lần, hash
+645 trang **giống hệt**.
+
+**2 bug đã gặp và sửa:**
+
+1. **Seed 12 chữ số** — công thức `(Date.now()%1e9)*1000` sinh số 12 chữ số
+   trong khi regex chỉ nhận ≤10 → seed **tạo lại mỗi reload**, không khách
+   nào được cá nhân hoá. Phát hiện bằng Chromium: reload 3 lần, seed đổi 3 lần.
+   Nay seed 9 chữ số + regex `\d{1,12}`.
+2. **DOM shim thiếu `insertAdjacentHTML`** — `renderPage` nối thẻ bằng hàm
+   này; shim của cả `prerender.mjs` và `check.mjs` chưa có → prerender crash
+   và test thấy "0 thẻ". Đã thêm cho cả 2.
+
+**Gate (+13 assertion, 674 → 687):** sentinel + nút fallback, IntersectionObserver
++ rootMargin, PAGE_SIZE=24 + state tách biệt, reset khi đổi danh mục, CSS
+content-visibility, seed null khi prerender, seed 9 số khớp regex, chỉ đổi thứ
+tự không lọc, lần đầu không xáo, cờ `__PRERENDER__`, shim có
+`insertAdjacentHTML`. Sửa 4 test cũ từ "render đủ 516 thẻ" → "24 thẻ + đếm
+đúng tổng".
+
+**Test ngược cả 2:** tắt `__PRERENDER__` → FAIL; đặt `PAGE_SIZE = 999` → 3
+assertion FAIL.
+
+**Chromium:** 24 thẻ lần đầu / 695 node · cuộn hết → 326 thẻ / 326 · re-render
+54 ms · danh mục 19 SP không bị ảnh hưởng · cá nhân hoá: seed ổn định 3 lần
+reload, thứ tự đổi sau lần đầu rồi ổn định · 0 JS error.
+
+
 ### #36 — Ảnh: 3 kích thước theo đúng chỗ hiển thị (trang chi tiết −68%)
 
 Sau khi đo bằng Chromium thật, phát hiện 3 chỗ tải ảnh 1200px cho khung nhỏ

@@ -101,7 +101,7 @@
   ]
 }
 </script>
-<link rel="stylesheet" href="assets/css/style.css?v=60e23a1321">
+<link rel="stylesheet" href="assets/css/style.css?v=4e53da31dd">
 <script>window.__ROOT__ = "./"; window.__DATA_BASE__ = "data/";</script>
 </head>
 <body data-page="category">
@@ -155,7 +155,7 @@
       <div>
         <label for="filter-sort">Sắp xếp</label>
         <select id="filter-sort">
-          <option value="default">Mặc định</option>
+          <option value="default">Phù hợp với bạn</option>
           <option value="price-asc">Giá tăng dần</option>
           <option value="price-desc">Giá giảm dần</option>
           <option value="name-asc">Tên A–Z</option>
@@ -170,6 +170,12 @@
 <article class="card"><a href="./san-pham/ol-03/" aria-label="OL – 03"><img src="assets/img/products/ol-03/cover-600.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2026/09/OL03.1.jpg" alt="OL – 03 — OL – 03" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/ol-03/">OL – 03</a></h3><p class="sku">Mã: OL – 03</p><p class="price">260.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Tencel Bamboo OL</li><li><b>Biến thể:</b> 20 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20OL%20%E2%80%93%2003%20(M%C3%A3%3A%20OL%20%E2%80%93%2003)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/ol-03/">Xem chi tiết</a></div></div></article>
 <article class="card"><a href="./san-pham/ol-02/" aria-label="OL – 02"><img src="assets/img/products/ol-02/cover-600.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2026/09/OL-02.1.jpg" alt="OL – 02 — OL – 02" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/ol-02/">OL – 02</a></h3><p class="sku">Mã: OL – 02</p><p class="price">260.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Tencel Bamboo OL</li><li><b>Biến thể:</b> 20 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20OL%20%E2%80%93%2002%20(M%C3%A3%3A%20OL%20%E2%80%93%2002)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/ol-02/">Xem chi tiết</a></div></div></article>
 <article class="card"><a href="./san-pham/ol-01/" aria-label="OL – 01"><img src="assets/img/products/ol-01/cover-600.webp" data-fallback="https://dreamland.vn/wp-content/uploads/2026/01/OL-01.1.jpg" alt="OL – 01 — OL – 01" loading="lazy" width="600" height="600"></a><div class="card-body"><h3><a href="./san-pham/ol-01/">OL – 01</a></h3><p class="sku">Mã: OL – 01</p><p class="price">260.000đ</p><ul class="attrs"><li><b>Danh mục:</b> Tencel Bamboo OL</li><li><b>Biến thể:</b> 20 lựa chọn</li></ul><div class="cta"><a class="btn btn-zalo" href="https://zalo.me/0911825151?text=Ch%C3%A0o%20%C4%90i%E1%BB%87p%20Xu%C3%A2n%2C%20em%20mu%E1%BB%91n%20h%E1%BB%8Fi%20v%E1%BB%81%20s%E1%BA%A3n%20ph%E1%BA%A9m%20OL%20%E2%80%93%2001%20(M%C3%A3%3A%20OL%20%E2%80%93%2001)" target="_blank" rel="noopener">Nhắn Zalo</a><a class="btn btn-ghost" href="./san-pham/ol-01/">Xem chi tiết</a></div></div></article></div>
+    <!-- Load bất tận: sentinel nằm ngay dưới lưới, observer theo dõi nó để
+         render thêm 24 thẻ mỗi khi user cuộn gần tới. Nút "Tải thêm" là
+         fallback cho trình duyệt không có IntersectionObserver (WebView cũ
+         trong Zalo/Facebook) — CSS ẩn nút khi observer hoạt động thì JS bật. -->
+    <div id="load-sentinel" class="load-sentinel" aria-hidden="true"></div>
+    <p class="load-more-wrap"><button type="button" id="load-more" class="btn btn-ghost">Xem thêm sản phẩm</button></p>
     <div class="empty" id="empty-state" style="display:none">
       <p><b>Không tìm thấy sản phẩm nào phù hợp.</b></p>
       <p>Thử bỏ bớt bộ lọc hoặc tìm bằng mã sản phẩm khác. Cần tư vấn thêm, nhắn Zalo cho showroom nhé.</p>
@@ -226,7 +232,7 @@
   </div>
 </footer>
 
-<script src="assets/js/app.js?v=42363e7830"></script>
+<script src="assets/js/app.js?v=69629d6b31"></script>
 <script src="assets/js/router.js?v=1d0d240f0b"></script>
 </body>
 </html>

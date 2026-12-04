@@ -96,6 +96,15 @@ class El {
   }
   get innerHTML() { return this._innerHTML; }
   set innerHTML(v) { this._innerHTML = String(v); }
+  /* insertAdjacentHTML: app.js dùng để NỐI thêm thẻ (load bất tận render
+     từng trang 24 thẻ). Shim chỉ cần cộng chuỗi — đúng ngữ nghĩa
+     "beforeend" mà code dùng. Thiếu hàm này thì prerender crash ở
+     renderPage() với 645 trang. */
+  insertAdjacentHTML(pos, html) {
+    if (pos === "beforeend" || pos === "beforeEnd") this._innerHTML += String(html);
+    else if (pos === "afterbegin" || pos === "afterBegin") this._innerHTML = String(html) + this._innerHTML;
+    else this._innerHTML += String(html);
+  }
   addEventListener(t, fn) { (this._handlers[t] = this._handlers[t] || []).push(fn); }
   dispatch(t, ev) { (this._handlers[t] || []).forEach((fn) => fn(ev || { target: this })); }
   querySelector() { return new El("div"); }
@@ -170,6 +179,11 @@ function renderPage({ page, path, search, template }) {
   sandbox.window = sandbox;
   sandbox.window.__ROOT__ = "./";
   sandbox.window.__DATA_BASE__ = "data/";
+  /* Cờ cho app.js biết đang chạy trong prerender: tắt mọi thứ KHÔNG
+     deterministic (cá nhân hoá "Phù hợp với bạn" dùng localStorage +
+     Math.random). Nếu không bật cờ này, mỗi lần build ra thứ tự SP khác nhau
+     → prerender --check báo lệch 645 file. */
+  sandbox.window.__PRERENDER__ = true;
   sandbox.fetch = async (url) => {
     const rel = String(url).replace(/^(\.\.\/)+/, "");
     const text = readFileSync(join(DOCS, rel), "utf8");
