@@ -1770,6 +1770,34 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
       !/result-count">Hiển thị/.test(bigHtml) &&
         !/result-count">[^<]*hết hàng vẫn hiển thị/.test(bigHtml)
     );
+    /* TỔNG sản phẩm phải là products.length (516), KHÔNG phải số thẻ đã
+       render (24). Bug thật: dòng đếm + description từng ghi "Đầy đủ 24 mẫu"
+       trong khi catalog có 516 — vì dùng `cards.length` (mảng thẻ sau khi
+       load bất tận chỉ render 24). */
+    {
+      const allHtml = readFileSync(join(DOCS, "danh-muc", "index.html"), "utf8");
+      const allCount = (allHtml.match(/id="result-count">([^<]*)/) || [])[1] || "";
+      check(
+        "trang tất cả: dòng đếm dùng TỔNG " + products.length + " (không phải số thẻ render)",
+        allCount.includes("/ " + products.length + " sản phẩm"),
+        allCount
+      );
+      const allDesc = (allHtml.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "";
+      check(
+        "trang tất cả: description ghi đúng " + products.length + " mẫu (không phải 24)",
+        allDesc.includes(String(products.length)) && !/\b24 mẫu\b/.test(allDesc),
+        allDesc.length + " ký tự: " + allDesc.slice(0, 50)
+      );
+      check(
+        "trang tất cả: description ≤160 ký tự (vừa khung Google)",
+        allDesc.length > 40 && allDesc.length <= 160,
+        allDesc.length + " ký tự"
+      );
+      check(
+        "trang tất cả: page-lead KHÔNG còn 'hết hàng vẫn hiển thị'",
+        !/id="page-lead">[^<]*hết hàng vẫn hiển thị/.test(allHtml)
+      );
+    }
     check(
       "dòng đếm: app.js cũng không còn 2 câu đó",
       !/"Hiển thị " \+ Math\.min/.test(appJs) &&

@@ -461,24 +461,30 @@ async function buildAllProductsPage() {
   html = replaceText(html, "page-title", "Tất cả sản phẩm");
   html = replaceInner(html, "breadcrumb-cat", byId["breadcrumb-cat"].innerHTML);
   html = replaceInner(html, "product-grid", kept);
+  /* TỔNG sản phẩm phải lấy từ products.length — KHÔNG dùng cards.length.
+     `cards` là mảng thẻ đã render xong, mà trang này giờ render 24 thẻ/lần
+     (load bất tận) nên cards.length = 24, không phải 516. Bug thật: dòng đếm
+     và description từng ghi "Đầy đủ 24 mẫu" trong khi catalog có 516. */
+  const totalProducts = products.length;
   html = replaceInner(
     html,
     "result-count",
-    Math.min(cards.length, CATEGORY_CARDS) + " / " + cards.length + " sản phẩm"
+    Math.min(cards.length, CATEGORY_CARDS) + " / " + totalProducts + " sản phẩm"
   );
+  /* page-lead: bỏ 2 câu giải thích dài (nhãn "Hết hàng" đã có trên từng thẻ,
+     hướng dẫn cuộn/lọc đã có ở UI). */
   html = replaceText(
     html,
     "page-lead",
-    "Đầy đủ " + cards.length + " mẫu, giá niêm yết theo hãng. Bấm vào ảnh hoặc tên " +
-      "sản phẩm để xem chi tiết và bảng giá theo kích thước. Sản phẩm hết hàng vẫn " +
-      "hiển thị kèm nhãn “Hết hàng”."
+    "Đầy đủ " + totalProducts + " mẫu, giá niêm yết theo hãng."
   );
 
   const canonical = SITE_ORIGIN + path;
+  /* Description viết riêng cho SEO, ≤160 ký tự (Google cắt ở ~155-160).
+     Số mẫu lấy từ products.length, không phải số thẻ đã render. */
   const desc =
-    "Xem toàn bộ " + cards.length + " mẫu DreamLand chính hãng theo danh mục: Bộ sưu tập, " +
-    "Chăn, Đệm, Ruột gối, Ruột chăn, Phụ kiện — giá niêm yết theo hãng, nhắn Zalo đặt hàng " +
-    "tại showroom Đồng Hới.";
+    "Toàn bộ " + totalProducts + " mẫu DreamLand chính hãng: Bộ sưu tập, Chăn, Đệm, " +
+    "Ruột gối, Ruột chăn, Phụ kiện — giá niêm yết, nhắn Zalo đặt hàng.";
   html = setHead(html, {
     title: "Tất cả sản phẩm | DreamLand Điệp Xuân",
     description: desc,

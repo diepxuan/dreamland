@@ -107,7 +107,7 @@ Sau khi sync ảnh mới, chạy thêm `node scripts/thumbs.mjs` để sinh ản
 ```bash
 node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
 node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
-node scripts/check.mjs              # 701 PASS, 0 FAIL
+node scripts/check.mjs              # 705 PASS, 0 FAIL
 ```
 
 Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy

@@ -128,8 +128,8 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 | Script | Dòng | Việc |
 |---|---|---|
 | `scripts/build.mjs` | 331 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
-| `scripts/prerender.mjs` | 542 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.968 dòng | **701 assertion** — gate bắt buộc. |
+| `scripts/prerender.mjs` | 548 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
+| `scripts/check.mjs` | 1.996 dòng | **705 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 701 assertion
+node scripts/check.mjs              # 6. gate 705 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -499,7 +499,7 @@ tự gốc (không giật), và build vẫn deterministic (646 trang hash giốn
 
 ---
 
-## 4. Gate `check.mjs` — 701 assertion
+## 4. Gate `check.mjs` — 705 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

@@ -7,6 +7,35 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #41 — Xoá câu "hết hàng vẫn hiển thị" ở trang Tất cả + sửa "24 mẫu" thành 516
+
+Anh yêu cầu xoá câu "Sản phẩm hết hàng vẫn hiển thị kèm nhãn "Hết hàng"." —
+lượt trước mới xoá ở `updateCount` và `pageLead` của trang danh mục, **còn sót
+ở trang "Tất cả sản phẩm"** (`prerender.mjs` → `buildAllProductsPage`).
+
+**Bug thật phát hiện kèm:** trang `/danh-muc/` ghi **"Đầy đủ 24 mẫu"** trong
+khi catalog có **516 sản phẩm**.
+
+Nguyên nhân: dùng `cards.length` — đó là mảng thẻ **đã render** (load bất tận
+chỉ render 24 thẻ/lần), không phải tổng sản phẩm. Đúng loại lỗi "đếm cái đang
+hiện thay vì đếm cái đang có".
+
+Đã sửa: `totalProducts = products.length` dùng cho dòng đếm, `page-lead`, và
+`meta description`.
+
+| | Trước | Sau |
+|---|---|---|
+| Dòng đếm | `24 / 24 sản phẩm` | **`24 / 516 sản phẩm`** |
+| page-lead | "Đầy đủ 24 mẫu... Sản phẩm hết hàng vẫn hiển thị..." | **"Đầy đủ 516 mẫu, giá niêm yết theo hãng."** |
+| meta description | 175 ký tự (bị cắt) | **126 ký tự** (vừa khung) |
+
+**Gate (+4 assertion, 701 → 705):** dòng đếm dùng TỔNG (không phải số thẻ),
+description ghi đúng 516 (không phải 24), description ≤160 ký tự, page-lead
+không còn câu "hết hàng vẫn hiển thị".
+
+**Test ngược:** đổi về `cards.length` → FAIL *"24 / 24 sản phẩm"*.
+
+
 ### #40 — Dòng đếm gọn + ngừng JS ghi đè meta description
 
 **1. Dòng đếm rút gọn** (anh yêu cầu): `"Hiển thị 48 / 326 sản phẩm — sản phẩm
