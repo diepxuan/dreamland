@@ -7,6 +7,111 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #41 — Xoá câu "hết hàng vẫn hiển thị" ở trang Tất cả + sửa "24 mẫu" thành 516
+
+Anh yêu cầu xoá câu "Sản phẩm hết hàng vẫn hiển thị kèm nhãn "Hết hàng"." —
+lượt trước mới xoá ở `updateCount` và `pageLead` của trang danh mục, **còn sót
+ở trang "Tất cả sản phẩm"** (`prerender.mjs` → `buildAllProductsPage`).
+
+**Bug thật phát hiện kèm:** trang `/danh-muc/` ghi **"Đầy đủ 24 mẫu"** trong
+khi catalog có **516 sản phẩm**.
+
+Nguyên nhân: dùng `cards.length` — đó là mảng thẻ **đã render** (load bất tận
+chỉ render 24 thẻ/lần), không phải tổng sản phẩm. Đúng loại lỗi "đếm cái đang
+hiện thay vì đếm cái đang có".
+
+Đã sửa: `totalProducts = products.length` dùng cho dòng đếm, `page-lead`, và
+`meta description`.
+
+| | Trước | Sau |
+|---|---|---|
+| Dòng đếm | `24 / 24 sản phẩm` | **`24 / 516 sản phẩm`** |
+| page-lead | "Đầy đủ 24 mẫu... Sản phẩm hết hàng vẫn hiển thị..." | **"Đầy đủ 516 mẫu, giá niêm yết theo hãng."** |
+| meta description | 175 ký tự (bị cắt) | **126 ký tự** (vừa khung) |
+
+**Gate (+4 assertion, 701 → 705):** dòng đếm dùng TỔNG (không phải số thẻ),
+description ghi đúng 516 (không phải 24), description ≤160 ký tự, page-lead
+không còn câu "hết hàng vẫn hiển thị".
+
+**Test ngược:** đổi về `cards.length` → FAIL *"24 / 24 sản phẩm"*.
+
+
+### #40 — Dòng đếm gọn + ngừng JS ghi đè meta description
+
+**1. Dòng đếm rút gọn** (anh yêu cầu): `"Hiển thị 48 / 326 sản phẩm — sản phẩm
+hết hàng vẫn hiển thị kèm nhãn "Hết hàng"."` → **`"48 / 326 sản phẩm"`**.
+
+Sửa 3 chỗ: `updateCount()` trong `app.js` (client), 2 chỗ trong
+`prerender.mjs` (trang danh mục + trang tất cả). Bỏ "Hiển thị" ở đầu và 2 câu
+giải thích — nhãn "Hết hàng" đã có trên từng thẻ, hướng dẫn cuộn/lọc đã có ở UI.
+
+`pageLead` cũng rút gọn theo (bỏ câu "Sản phẩm hết hàng vẫn hiển thị...").
+
+**2. BUG THẬT: JS ghi đè meta description của prerender**
+
+Đo trên production trước khi sửa:
+
+| | Nội dung | Độ dài |
+|---|---|---|
+| HTML tĩnh (prerender viết) | "Bộ sưu tập chính hãng DreamLand — 326 mẫu, giá niêm yết theo hãng. Nhắn Zalo đặt hàng tại showroom Đồng Hới, Quảng Bình." | **120** ký tự |
+| Sau khi JS chạy | `pageLead` (bản dài) | **202** ký tự |
+
+Google hiển thị snippet ~155–160 ký tự (mobile ~120) → bản 202 bị **cắt giữa
+câu**, mất phần CTA + địa chỉ. Bản tĩnh 120 ký tự viết cho SEO tốt hơn nhưng
+bị JS phá ngay khi trang tải xong.
+
+**Sửa:** `setCategoryMeta()` kiểm `hasStaticDesc` — nếu trang đã có meta
+description tĩnh thì **giữ nguyên**, chỉ tạo mới khi thật sự thiếu (trang tìm
+kiếm `?q=` không được prerender). Áp cho cả `og:description` và
+`twitter:description`.
+
+**Đo lại sau sửa:** `/danh-muc/bo-suu-tap/` = 120 ký tự (giữ bản tĩnh) ·
+`/danh-muc/dem/` = 112 ký tự · JS không ghi đè · 0 error.
+
+**Gate (+3 assertion, 698 → 701):** HTML tĩnh danh mục có description viết
+riêng ≤160 ký tự, có guard `hasStaticDesc`, og/twitter cũng được bảo vệ.
+
+**Test ngược:** bỏ guard → FAIL "meta description: app.js có guard KHÔNG ghi
+đè bản tĩnh".
+
+**Ghi chú:** `/danh-muc/` (Tất cả sản phẩm) có description **175 ký tự** —
+hơi dài so với khuyến nghị. Đây là bản tĩnh hiện có, chưa sửa vì cần anh
+quyết nội dung.
+
+
+### #39 — Trang chủ: 8 SP ưu tiên + load bất tận + prerender
+
+Anh hỏi: "vì sao đã có load vô tận nhưng vào trang chủ không thấy?" — **đúng,
+em chỉ làm cho trang danh mục**, trang chủ cố định 8 SP rồi hết.
+
+**3 thiếu sót đã sửa:**
+
+| | Trước | Sau |
+|---|---|---|
+| 8 SP tiêu biểu | 8 SP đầu **A–Z**, mọi khách y hệt, 508 SP không bao giờ hiện | **Thứ tự ưu tiên** (cùng seed trang danh mục) |
+| Cuộn trang chủ | 8 SP rồi hết | nạp thêm **24/lần** tới 516 |
+| HTML tĩnh | `#featured-grid` **RỖNG** → Google thấy 0 SP | **8 thẻ + 8 link** tới `/san-pham/` |
+
+`mountInfinite()` tách thành hàm dùng chung cho trang chủ + trang danh mục.
+
+`prerender.mjs` thêm `buildHomePage()` → **646 trang** (trước 645). Đây là
+lỗ hổng SEO có từ trước: trang chủ là trang quan trọng nhất nhưng HTML tĩnh
+không có sản phẩm nào.
+
+**Đo được:** khách mới 8 thẻ (không trùng) → cuộn 248 thẻ → khách quay lại
+thấy thứ tự riêng · 0 JS error · 646 trang hash giống hệt qua 2 lần build.
+
+**Gate (+5 assertion, 690 → 695):** trang chủ có sentinel + nút, HTML tĩnh có
+8 thẻ, 8 thẻ là link thật tới `/san-pham/`, không trùng, có `buildHomePage()`,
+`initHome` dùng `applyPersonalOrder` (không còn A–Z cứng), dùng chung
+`mountInfinite`.
+
+Sửa test cũ "nổi bật đầu là AMAII – 01" → kiểm 8 thẻ không trùng + có giá
+(thay đổi hành vi có chủ ý: không còn SP đầu cố định).
+
+**Test ngược:** bỏ `buildHomePage()` khỏi prerender → FAIL.
+
+
 ### #38 — "Sản phẩm liên quan" theo everon + sửa bug layout
 
 Anh yêu cầu đối chiếu với related products của everon.
