@@ -112,6 +112,13 @@
     <p id="load-error" class="empty" style="display:none"></p>
 
     <div id="product-detail" class="detail"></div>
+    <!-- "Sản phẩm liên quan" PHẢI nằm NGOÀI #product-detail: #product-detail là
+         `.detail { display:grid }` 2 cột ở desktop, nên nếu section.related nằm
+         trong đó nó thành grid item thứ 3 → rơi cột 1 hàng 2, chỉ rộng ~nửa
+         trang, cột 2 trống; và `.gallery` sticky sẽ đè lên card khi cuộn.
+         Everon đã gặp đúng 2 lỗi này và sửa bằng cách tách ra ngoài.
+         Đo trên dreamland trước khi sửa: 478px / 1400px = 34%. Sau: 1168px = 83%. -->
+    <div id="related-mount"></div>
 
     <div class="empty" id="not-found" style="display:none">
       <p><b>Không tìm thấy sản phẩm <span data-missing-sku></span>.</b></p>
