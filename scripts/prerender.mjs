@@ -311,6 +311,26 @@ function metaDescriptionForProduct(p, categoriesAll) {
   );
 }
 
+/* ---------- sinh trang CHỦ (index.html) ----------
+   Trước đây trang chủ KHÔNG được prerender: `#featured-grid` rỗng trong HTML
+   tĩnh, Google thấy 0 sản phẩm trên trang quan trọng nhất. Nay render 8 thẻ
+   tiêu biểu (thứ tự GỐC, không cá nhân hoá vì __PRERENDER__ = true) để
+   Googlebot có 8 link /san-pham/ ngay trong HTML.
+   Trang chủ dùng src/index.html trực tiếp (không qua template như 2 trang
+   kia) nên phải tự versionAssets + applyIncludes + ÁP LẠI vào DOM shim bằng
+   cách render với chính HTML đó. */
+async function buildHomePage() {
+  const tpl = versionAssets(applyIncludes(readFileSync(join(SRC, "index.html"), "utf8")));
+  const { byId } = renderPage({ page: "home", path: "/", search: "", template: tpl });
+  await sleep(30);
+  let html = tpl;
+  html = replaceInner(html, "featured-grid", byId["featured-grid"].innerHTML);
+  html = replaceInner(html, "more-products", byId["more-products"].innerHTML);
+  /* meta của trang chủ đã tĩnh trong index.html (canonical, og, JSON-LD
+     Organization/WebSite) — không cần ghi đè. */
+  return html;
+}
+
 /* ---------- sinh 1 trang sản phẩm ---------- */
 async function buildProductPage(p) {
   const path = "/san-pham/" + p.id + "/";
@@ -480,6 +500,8 @@ for (const cat of categories) {
   const { path, html } = await buildCategoryPage(cat);
   outputs.set(join(DOCS, path, "index.html"), html);
 }
+outputs.set(join(DOCS, "index.html"), await buildHomePage());
+
 for (const p of products) {
   const { path, html } = await buildProductPage(p);
   outputs.set(join(DOCS, path, "index.html"), html);
@@ -513,6 +535,7 @@ for (const [path, html] of outputs) {
   bytes += Buffer.byteLength(html);
 }
 console.log("Đã sinh " + outputs.size + " trang prerender:");
+console.log("  /index.html               trang chủ (8 thẻ tiêu biểu)");
 console.log("  /danh-muc/                 1 trang (tất cả sản phẩm)");
 console.log("  /danh-muc/<id>/index.html   " + categories.length + " trang");
 console.log("  /san-pham/<id>/index.html   " + products.length + " trang");

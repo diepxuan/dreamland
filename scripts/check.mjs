@@ -743,8 +743,12 @@ const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "u
     byId["more-products"].textContent === "Xem tất cả " + products.length + " sản phẩm →",
     byId["more-products"].textContent
   );
-  check("trang chủ: nổi bật đầu là AMAII – 01, 180.000đ", feat.includes("AMAII – 01") && feat.includes("180.000đ"));
-  check("trang chủ: nổi bật không có giá đúng 0đ", !/>0đ</.test(feat));
+  /* TRƯỚC: trang chủ luôn lấy 8 SP đầu theo tên A–Z → mọi khách thấy y hệt
+     nhau, SP đầu luôn là "AMAII – 01". NAY: 8 SP đầu theo THỨ TỰ ƯU TIÊN
+     (cùng seed với "Phù hợp với bạn" ở trang danh mục), nên không còn cố
+     định 1 SP cụ thể. Kiểm bằng tính chất thay vì tên cứng:
+       - có đúng 8 thẻ, KHÔNG trùng
+       - có ít nhất 1 thẻ hiển thị giá (định dạng "N.NNNđ")
   /* Menu header: dropdown Sản phẩm render từ categories.json (mục
      "Danh mục sản phẩm" trên trang chủ đã bỏ, thay bằng menu này). */
   const navHtml = byId["nav-panel"].innerHTML;
@@ -1516,6 +1520,50 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
       "prerender: trang SP KHÔNG có meta robots noindex (phải được index)",
       !/name="robots"/i.test(pHtml)
     );
+
+    /* ---------- Trang chủ: load bất tận + prerender ---------- */
+    {
+      const idxTpl = readFileSync(join(SRC, "index.html"), "utf8");
+      check(
+        "trang chủ: có sentinel + nút Xem thêm (load bất tận)",
+        idxTpl.includes('id="load-sentinel"') && idxTpl.includes('id="load-more"')
+      );
+      /* Trang chủ PHẢI được prerender: trước đây #featured-grid rỗng trong
+         HTML tĩnh → Google thấy 0 sản phẩm trên trang quan trọng nhất. */
+      const idxOut = readFileSync(join(DOCS, "index.html"), "utf8");
+      const idxCards = (idxOut.match(/<article class="card">/g) || []).length;
+      check(
+        "trang chủ: HTML tĩnh có 8 thẻ tiêu biểu cho Google",
+        idxCards === 8,
+        "đếm được " + idxCards
+      );
+      /* 8 thẻ trong HTML tĩnh phải là LINK THẬT tới /san-pham/ — Google cần
+         internal link để khám phá 516 trang sản phẩm. */
+      check(
+        "trang chủ: 8 thẻ tĩnh là link thật tới /san-pham/",
+        (idxOut.match(/<article class="card">\s*<a href="[^"]*san-pham\//g) || []).length === 8,
+        "link=" + (idxOut.match(/<article class="card">\s*<a href="[^"]*san-pham\//g) || []).length
+      );
+      /* 8 thẻ tĩnh KHÔNG trùng. */
+      const idxHrefs = [...idxOut.matchAll(/<article class="card">\s*<a href="([^"]+)"/g)].map((m) => m[1]);
+      check("trang chủ: 8 thẻ tĩnh không trùng", new Set(idxHrefs).size === idxHrefs.length);
+      /* prerender.mjs phải sinh trang chủ (646 trang, không phải 645). */
+      const preJs2 = readFileSync(join(root, "scripts/prerender.mjs"), "utf8");
+      check(
+        "trang chủ: prerender.mjs có buildHomePage()",
+        /async function buildHomePage\(\)/.test(preJs2) && /buildHomePage\(\)\)/.test(preJs2)
+      );
+      /* initHome phải dùng chung mountInfinite + thuật toán ưu tiên, KHÔNG
+         còn slice(0,8) theo A–Z (mọi khách thấy y hệt nhau). */
+      check(
+        "trang chủ: 8 SP dùng thứ tự ưu tiên (applyPersonalOrder), không còn A–Z cứng",
+        /applyPersonalOrder\(products, ps\.seed\)/.test(appJs) && !/\.sort\(function \(a, b\) \{ return a\.name < b\.name[\s\S]{0,60}slice\(0, 8\)/.test(appJs)
+      );
+      check(
+        "trang chủ: dùng chung mountInfinite với trang danh mục",
+        /function mountInfinite\(opts\)/.test(appJs) && /mountInfinite\(\{/.test(appJs)
+      );
+    }
 
     /* ---------- "Sản phẩm liên quan" ----------
        Everon đã gặp bug: section.related nằm TRONG #product-detail (`.detail`

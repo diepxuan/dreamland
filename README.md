@@ -21,7 +21,7 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.772 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.849 dòng)
 │   ├── js/router.js          Router client (259 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
 │   └── templates/            layout.mjs (HEADER/FOOTER) + 2 khuôn prerender
@@ -128,8 +128,8 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 | Script | Dòng | Việc |
 |---|---|---|
 | `scripts/build.mjs` | 331 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
-| `scripts/prerender.mjs` | 519 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.871 dòng | **690 assertion** — gate bắt buộc. |
+| `scripts/prerender.mjs` | 542 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
+| `scripts/check.mjs` | 1.919 dòng | **695 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 690 assertion
+node scripts/check.mjs              # 6. gate 695 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -456,6 +456,28 @@ Sắp theo tên để **deterministic** (prerender `--check` phải ổn định
 `prerender.mjs` → 516 trang có mount **rỗng**. Gate bắt được: *"related: có 4
 sản phẩm — đếm được 0"*.
 
+### 3.7f Trang chủ: 8 SP ưu tiên + load bất tận (và được prerender)
+
+**Hai thiếu sót đã sửa:**
+
+| | Trước | Sau |
+|---|---|---|
+| 8 SP tiêu biểu | Luôn 8 SP đầu **A–Z** → mọi khách thấy y hệt, 508 SP còn lại không bao giờ xuất hiện | **Thứ tự ưu tiên** (cùng seed với "Phù hợp với bạn") — mỗi khách một khác |
+| Cuộn trang chủ | Không có gì để cuộn (8 SP rồi hết) | Cuộn → nạp thêm **24 SP/lần** tới hết 516 |
+| HTML tĩnh trang chủ | `#featured-grid` **RỖNG** → Google thấy 0 sản phẩm | **8 thẻ + 8 link thật** tới `/san-pham/` |
+
+**Load bất tận dùng chung** (`mountInfinite()`): tách khỏi `initCategory` để
+trang chủ dùng lại — cùng `IntersectionObserver` + `rootMargin: 600px`, cùng
+nút "Xem thêm" fallback.
+
+**Prerender trang chủ:** `prerender.mjs` có `buildHomePage()` → **646 trang**
+(trước 645). 8 thẻ trong HTML tĩnh là link thật, giúp Googlebot khám phá 516
+trang sản phẩm từ trang chủ.
+
+**Cá nhân hoá nhất quán:** cùng `ensureSeed()` + `applyPersonalOrder()` như
+trang danh mục, nên một khách thấy cùng "gu" ở cả 2 nơi. Lần đầu vẫn giữ thứ
+tự gốc (không giật), và build vẫn deterministic (646 trang hash giống hệt).
+
 ### 3.8 Giao diện
 
 - **Mobile-first**, CSS thuần 765 dòng, không framework.
@@ -477,7 +499,7 @@ sản phẩm — đếm được 0"*.
 
 ---
 
-## 4. Gate `check.mjs` — 690 assertion
+## 4. Gate `check.mjs` — 695 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

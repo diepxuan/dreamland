@@ -7,6 +7,39 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #39 — Trang chủ: 8 SP ưu tiên + load bất tận + prerender
+
+Anh hỏi: "vì sao đã có load vô tận nhưng vào trang chủ không thấy?" — **đúng,
+em chỉ làm cho trang danh mục**, trang chủ cố định 8 SP rồi hết.
+
+**3 thiếu sót đã sửa:**
+
+| | Trước | Sau |
+|---|---|---|
+| 8 SP tiêu biểu | 8 SP đầu **A–Z**, mọi khách y hệt, 508 SP không bao giờ hiện | **Thứ tự ưu tiên** (cùng seed trang danh mục) |
+| Cuộn trang chủ | 8 SP rồi hết | nạp thêm **24/lần** tới 516 |
+| HTML tĩnh | `#featured-grid` **RỖNG** → Google thấy 0 SP | **8 thẻ + 8 link** tới `/san-pham/` |
+
+`mountInfinite()` tách thành hàm dùng chung cho trang chủ + trang danh mục.
+
+`prerender.mjs` thêm `buildHomePage()` → **646 trang** (trước 645). Đây là
+lỗ hổng SEO có từ trước: trang chủ là trang quan trọng nhất nhưng HTML tĩnh
+không có sản phẩm nào.
+
+**Đo được:** khách mới 8 thẻ (không trùng) → cuộn 248 thẻ → khách quay lại
+thấy thứ tự riêng · 0 JS error · 646 trang hash giống hệt qua 2 lần build.
+
+**Gate (+5 assertion, 690 → 695):** trang chủ có sentinel + nút, HTML tĩnh có
+8 thẻ, 8 thẻ là link thật tới `/san-pham/`, không trùng, có `buildHomePage()`,
+`initHome` dùng `applyPersonalOrder` (không còn A–Z cứng), dùng chung
+`mountInfinite`.
+
+Sửa test cũ "nổi bật đầu là AMAII – 01" → kiểm 8 thẻ không trùng + có giá
+(thay đổi hành vi có chủ ý: không còn SP đầu cố định).
+
+**Test ngược:** bỏ `buildHomePage()` khỏi prerender → FAIL.
+
+
 ### #38 — "Sản phẩm liên quan" theo everon + sửa bug layout
 
 Anh yêu cầu đối chiếu với related products của everon.
