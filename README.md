@@ -21,7 +21,7 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.730 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.772 dòng)
 │   ├── js/router.js          Router client (259 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
 │   └── templates/            layout.mjs (HEADER/FOOTER) + 2 khuôn prerender
@@ -128,8 +128,8 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 | Script | Dòng | Việc |
 |---|---|---|
 | `scripts/build.mjs` | 331 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
-| `scripts/prerender.mjs` | 517 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.818 dòng | **687 assertion** — gate bắt buộc. |
+| `scripts/prerender.mjs` | 519 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
+| `scripts/check.mjs` | 1.871 dòng | **690 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 687 assertion
+node scripts/check.mjs              # 6. gate 690 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -428,6 +428,34 @@ khi regex kiểm chỉ nhận ≤10 → seed bị **tạo lại mỗi reload**, 
 `app.js` để sinh 645 trang. Random ở đó làm mỗi lần build ra HTML khác →
 `prerender --check` lệch 645 file. Random **chỉ chạy trong browser**.
 
+### 3.7e "Sản phẩm liên quan" — theo cách everon + cải tiến 3 tầng
+
+**Bug đã sửa (đối chiếu everon):** section related nằm **trong**
+`#product-detail`, mà `.detail { display:grid }` 2 cột ở desktop → section
+thành grid item thứ 3, rơi vào cột 1 hàng 2, **chỉ rộng 478px / 1400px (34%)**,
+cột 2 trống. Thêm nữa `.gallery` có `position: sticky` nên đè lên card khi cuộn.
+Everon gặp đúng 2 lỗi này và sửa bằng cách tách related **ra ngoài** grid.
+
+Nay `#related-mount` nằm ngoài `.detail` (trong `page-detail.html`):
+**1168px / 1400px (83%)**, không đè.
+
+**Bù 3 tầng** — dùng cây danh mục của dreamland (everon phẳng nên dùng `group`):
+
+| Tầng | Tiêu chí | Vì sao |
+|---|---|---|
+| 1 | Cùng danh mục **lá** | Chính xác nhất — cùng loại hàng |
+| 2 | Cùng danh mục **gốc** | Cùng nhóm lớn (Chăn/Đệm/Ruột/Phụ kiện) |
+| 3 | Cùng **tầm giá ±30%** | Cải tiến so với everon: SP cùng tầm tiền dễ được cân nhắc hơn SP ngẫu nhiên khác nhóm |
+
+Header 2 phần: tiêu đề + **"Xem tất cả →"** sang danh mục (everon cũng vậy) —
+khách không ưng SP nào thì đi tiếp được.
+
+Sắp theo tên để **deterministic** (prerender `--check` phải ổn định).
+
+**Bẫy đã gặp:** đổi id `related-wrap` → `related-mount` nhưng quên
+`prerender.mjs` → 516 trang có mount **rỗng**. Gate bắt được: *"related: có 4
+sản phẩm — đếm được 0"*.
+
 ### 3.8 Giao diện
 
 - **Mobile-first**, CSS thuần 765 dòng, không framework.
@@ -449,7 +477,7 @@ khi regex kiểm chỉ nhận ≤10 → seed bị **tạo lại mỗi reload**, 
 
 ---
 
-## 4. Gate `check.mjs` — 687 assertion
+## 4. Gate `check.mjs` — 690 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

@@ -7,6 +7,52 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #38 — "Sản phẩm liên quan" theo everon + sửa bug layout
+
+Anh yêu cầu đối chiếu với related products của everon.
+
+**Bug đã tìm ra (đo trên dreamland):** section related nằm TRONG
+`#product-detail`, mà `.detail` là `display:grid` 2 cột ở desktop → section
+thành grid item thứ 3, rơi cột 1 hàng 2, **chỉ rộng 478px / 1400px (34%)**,
+cột 2 trống trơn. `.gallery` là `position: sticky` nên còn đè lên card khi
+cuộn. Everon đã gặp đúng 2 lỗi này và ghi lại trong comment code của họ —
+dreamland mắc y hệt nhưng chưa ai phát hiện.
+
+**Sửa theo cách everon:** tách `#related-mount` ra **ngoài** `.detail`
+(`page-detail.html`). Kết quả: **1168px / 1400px (83%)**, không đè, không tràn.
+
+**Cải tiến 3 tầng** (everon chỉ 2 tầng: cùng cat → cùng group):
+
+| Tầng | Tiêu chí |
+|---|---|
+| 1 | Cùng danh mục **lá** |
+| 2 | Cùng danh mục **gốc** (dreamland có cây cha–con, everon phẳng) |
+| 3 | Cùng **tầm giá ±30%** — SP cùng tầm tiền dễ được cân nhắc hơn SP ngẫu nhiên khác nhóm |
+
+Thêm header **"Xem tất cả →"** sang danh mục (everon cũng có) — khách không
+ưng SP nào thì đi tiếp được. Sắp theo tên để deterministic.
+
+**Bẫy đã gặp:** đổi id `related-wrap` → `related-mount` nhưng quên
+`prerender.mjs` đang `replaceInner(html, "related-wrap", ...)` → 516 trang có
+mount **rỗng**. Gate bắt được: *"related: có 4 sản phẩm — đếm được 0"*.
+
+**Gate (+3 assertion, 687 → 690):** `#related-mount` phải NGOÀI
+`#product-detail` (kiểm vị trí index), có section + tiêu đề + 4 thẻ, có link
+"Xem tất cả", `relatedProducts` bù 3 tầng với ±30%, sắp theo tên.
+
+**Test ngược:** đưa related vào trong `.detail` → FAIL *"chi tiết: có mục Sản
+phẩm liên quan (ở #related-mount)"*.
+
+**Chromium:** 1400px → 1168px (83%) · 375px → 343px (91%) · 4 thẻ · có
+"Xem tất cả" · SPA nav đổi related đúng, marker `window.__m` còn (không
+reload) · 0 JS error.
+
+**Ghi chú:** `scrollWidth` trên mobile báo tràn (628 vs 375) nhưng đó là
+**false positive** — drawer mobile `visibility:hidden` + `translateX(325px)`;
+đo `window.scrollX` sau khi cuộn: **0**, không cuộn ngang được. Lỗi này có từ
+trước, không liên quan PR này.
+
+
 ### #37 — Load bất tận (B+C) + cá nhân hoá "Phù hợp với bạn"
 
 Anh yêu cầu cơ chế load bất tận như Facebook nhưng không tốn tài nguyên, và

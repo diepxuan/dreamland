@@ -984,7 +984,14 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
   box.dispatch("click", { target: { closest: (sel) => (sel === "[data-gal]" ? fakeZoom : null) } });
   await tick(50);
   check("thư viện: bấm xem lớn không lỗi (môi trường kiểm thử không có body thật)", gal.innerHTML.includes("3 / 3"));
-  check("chi tiết: có mục sản phẩm cùng danh mục", box.innerHTML.includes("Sản phẩm cùng danh mục"));
+  /* "Sản phẩm liên quan" nay gắn vào #related-mount (NGOÀI #product-detail)
+     để không thành grid item thứ 3 của .detail — xem comment trong
+     page-detail.html và khối assertion "related:" bên dưới. */
+  check(
+    "chi tiết: có mục Sản phẩm liên quan (ở #related-mount)",
+    byId["related-mount"] && byId["related-mount"].innerHTML.includes("Sản phẩm liên quan"),
+    byId["related-mount"] ? byId["related-mount"].innerHTML.slice(0, 80) : "không có related-mount"
+  );
   {
     const ui = sandbox.window.DreamLandUI;
     const fakeImg = doc.createElement("img");
@@ -1509,6 +1516,52 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
       "prerender: trang SP KHÔNG có meta robots noindex (phải được index)",
       !/name="robots"/i.test(pHtml)
     );
+
+    /* ---------- "Sản phẩm liên quan" ----------
+       Everon đã gặp bug: section.related nằm TRONG #product-detail (`.detail`
+       là grid 2 cột) → thành grid item thứ 3, chỉ rộng ~nửa trang, cột 2
+       trống; tệ hơn `.gallery` sticky đè lên card khi cuộn.
+       Đo trên dreamland trước khi sửa: 478px / 1400px viewport (34%).
+       Nay #related-mount nằm NGOÀI .detail → 1168px (83%), không đè. */
+    {
+      const relHtml = readFileSync(join(DOCS, "san-pham", "chan-long-chon", "index.html"), "utf8");
+      const iDetail = relHtml.indexOf('id="product-detail"');
+      const iRelated = relHtml.indexOf('id="related-mount"');
+      check(
+        "related: #related-mount nằm NGOÀI #product-detail (không thành grid item)",
+        iRelated > iDetail && iRelated !== -1,
+        "detail@" + iDetail + " related@" + iRelated
+      );
+      /* Phải có nội dung thật — không chỉ cái mount rỗng (đã từng bị: mount
+         rỗng vì prerender chạy trước khi catalog về). */
+      check(
+        "related: có section + tiêu đề 'Sản phẩm liên quan'",
+        relHtml.includes('class="section related"') && relHtml.includes("Sản phẩm liên quan")
+      );
+      /* Đếm số thẻ trong section related (không đếm cả trang). */
+      const relSec = (relHtml.match(/<section class="section related"[\s\S]*?<\/section>/) || [""])[0];
+      const relCards = (relSec.match(/<article class="card">/g) || []).length;
+      check("related: có 4 sản phẩm", relCards === 4, "đếm được " + relCards);
+      check(
+        "related: có link 'Xem tất cả' sang danh mục",
+        /class="more" href="[^"]*danh-muc\//.test(relSec),
+        relSec.slice(0, 100)
+      );
+      /* 3 tầng: lá → gốc → cùng tầm giá ±30%. */
+      check(
+        "related: relatedProducts bù 3 tầng (lá, gốc, cùng giá ±30%)",
+        /Tầng 1: cùng danh mục lá/.test(appJs) &&
+          /Tầng 2: cùng danh mục gốc/.test(appJs) &&
+          /Tầng 3: cùng tầm giá/.test(appJs) &&
+          /base \* 0\.7/.test(appJs) &&
+          /base \* 1\.3/.test(appJs)
+      );
+      /* Sắp xếp deterministic — nếu không, prerender --check sẽ lệch. */
+      check(
+        "related: sắp theo tên (deterministic cho prerender)",
+        /var byName = function \(a, b\) \{ return a\.name < b\.name/.test(appJs)
+      );
+    }
 
     /* ---------- JSON-LD Offer hợp lệ cho Google Merchant ---------- */
     /* Sự cố thật (Search Console 12/2026): 71 SP "Liên hệ" sinh `offers`

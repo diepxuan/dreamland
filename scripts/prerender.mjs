@@ -323,11 +323,13 @@ async function buildProductPage(p) {
   let html = TEMPLATE_DETAIL;
   html = replaceInner(html, "product-detail", byId["product-detail"].innerHTML);
   html = replaceInner(html, "breadcrumb-detail", byId["breadcrumb-detail"].innerHTML);
-  /* Khối "Sản phẩm cùng danh mục" nằm NGOÀI #product-detail (id riêng
-     #related-wrap) nên phải thay riêng — trước đây nằm trong product-detail
-     nên tự có. */
-  if (byId["related-wrap"]) {
-    html = replaceInner(html, "related-wrap", byId["related-wrap"].innerHTML);
+  /* "Sản phẩm liên quan" nằm NGOÀI #product-detail (id riêng #related-mount)
+     nên phải thay riêng. Lưu ý: id này PHẢI khớp với template và app.js —
+     trước đây tên là related-wrap, khi đổi sang related-mount mà quên chỗ
+     này thì 516 trang có mount RỖNG (gate bắt được: "related: có 4 sản phẩm
+     — đếm được 0"). */
+  if (byId["related-mount"]) {
+    html = replaceInner(html, "related-mount", byId["related-mount"].innerHTML);
   }
   /* Không có element page-title ở san-pham.html: <h1> tên SP nằm trong
      renderInfo() và đã vào product-detail ở trên. */

@@ -1543,13 +1543,6 @@
       }
 
       var desc = cleanDescription(p.description);
-      var related = relatedProducts(p, data);
-      var relatedHTML = "";
-      if (related.length) {
-        relatedHTML = '<section class="section related" aria-labelledby="related-title">' +
-          '<h2 id="related-title">Sản phẩm cùng danh mục</h2>' +
-          '<div class="grid">' + related.map(function (rp) { return cardHTML(rp, site, data.categories); }).join("\n") + "</div></section>";
-      }
 
       return (
         '<div class="detail-info">' +
@@ -1567,29 +1560,78 @@
         '<table class="spec">' + specRows + "</table>" +
         (desc ? '<h3>Mô tả</h3><p class="desc">' + esc(desc) + "</p>" : '<h3>Mô tả</h3><p class="desc muted">Sản phẩm chưa có mô tả trên nguồn.</p>') +
         tableHTML +
-        "</div>" +
-        relatedHTML
+        "</div>"
       );
     }
+    /* Khối "Sản phẩm liên quan" — render riêng để gắn vào #related-mount.
+       Có header 2 phần (tiêu đề + "Xem tất cả") để khách đi tiếp sang danh mục
+       khi không ưng SP nào — everon cũng làm vậy. */
+    function relatedHTML(p, data) {
+      var rel = relatedProducts(p, data);
+      if (!rel.length) return "";
+      var catId = (p.category_ids || [])[0];
+      var more = catId ? '<a class="more" href="' + esc(categoryUrl(catId)) + '">Xem tất cả →</a>' : "";
+      return '<section class="section related" aria-labelledby="related-title">' +
+        '<div class="section-head"><h2 id="related-title">Sản phẩm liên quan</h2>' + more + "</div>" +
+        '<div class="grid">' + rel.map(function (rp) { return cardHTML(rp, data.site, data.categories); }).join("\n") + "</div></section>";
+    }
+    /* 4 SP, bù 3 tầng — dùng CÂY danh mục của dreamland (everon phẳng nên họ
+       dùng `group`):
+         1. Cùng danh mục LÁ (chính xác nhất)
+         2. Thiếu thì bù cùng danh mục GỐC (cùng nhóm lớn)
+         3. Vẫn thiếu thì bù SP CÙNG TẦM GIÁ ±30% — cải tiến so với everon:
+            SP cùng tầm tiền dễ được khách cân nhắc hơn SP ngẫu nhiên khác nhóm.
+       Sắp theo tên để prerender --check ổn định (deterministic). */
     function relatedProducts(p, data) {
+      var all = data.products || [];
+      var byName = function (a, b) { return a.name < b.name ? -1 : 1; };
+      var picked = [];
+      var push = function (list, n) {
+        for (var i = 0; i < list.length && picked.length < n; i++) {
+          if (list[i].id !== p.id && picked.indexOf(list[i]) === -1) picked.push(list[i]);
+        }
+      };
+      /* Tầng 1: cùng danh mục lá. */
       var leafCat = leafCategory(p, data.categories);
-      if (!leafCat) return [];
-      var sameLeaf = data.products.filter(function (x) {
-        return x.id !== p.id && (x.category_ids || []).indexOf(leafCat.id) !== -1;
-      });
-      var out = sameLeaf.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; }).slice(0, 4);
-      if (out.length < 4) {
-        var root = rootCategoryOf(leafCat, data.categories);
-        var extra = data.products.filter(function (x) {
-          return x.id !== p.id && out.indexOf(x) === -1 &&
-            (x.category_ids || []).indexOf(root.id) !== -1;
-        }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
-        out = out.concat(extra.slice(0, 4 - out.length));
+      if (leafCat) {
+        push(all.filter(function (x) {
+          return (x.category_ids || []).indexOf(leafCat.id) !== -1;
+        }).sort(byName), 4);
       }
-      return out;
+      /* Tầng 2: cùng danh mục gốc. */
+      if (picked.length < 4 && leafCat) {
+        var root = rootCategoryOf(leafCat, data.categories);
+        if (root && root.id !== leafCat.id) {
+          push(all.filter(function (x) {
+            return (x.category_ids || []).indexOf(root.id) !== -1;
+          }).sort(byName), 4);
+        }
+      }
+      /* Tầng 3: cùng tầm giá ±30% (bỏ SP "Liên hệ" vì giá 0). */
+      if (picked.length < 4) {
+        var base = displayPriceOfProduct(p);
+        if (base && base > 0) {
+          var lo = base * 0.7;
+          var hi = base * 1.3;
+          push(all.filter(function (x) {
+            var px = displayPriceOfProduct(x);
+            return px && px >= lo && px <= hi;
+          }).sort(function (a, b) {
+            var da = Math.abs(displayPriceOfProduct(a) - base);
+            var db = Math.abs(displayPriceOfProduct(b) - base);
+            return da === db ? byName(a, b) : da - db;
+          }), 4);
+        }
+      }
+      return picked;
     }
 
     box.innerHTML = '<div class="gallery" id="gallery">' + galleryInner() + '</div>' + '<div id="detail-info-wrap">' + renderInfo() + "</div>";
+    /* Gắn "Sản phẩm liên quan" vào #related-mount (NGOÀI .detail) — xem
+       comment trong page-detail.html. Cách everon làm, đã sửa đúng 2 lỗi
+       tương tự (grid 2 cột + gallery sticky đè). */
+    var relatedBox = document.getElementById("related-mount");
+    if (relatedBox) relatedBox.innerHTML = relatedHTML(p, data);
     bindImageFallbacks(box);
     bindSite(site);
 
