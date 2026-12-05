@@ -406,11 +406,12 @@ async function buildCategoryPage(cat) {
   html = replaceInner(html, "breadcrumb-cat", byId["breadcrumb-cat"].innerHTML);
   html = replaceInner(html, "product-grid", kept);
   html = replaceInner(html, "subcat-row", byId["subcat-row"].innerHTML);
+  /* Dòng đếm chỉ "N / M sản phẩm" — bỏ "Hiển thị" và các câu giải thích
+     (nhãn "Hết hàng" đã có trên từng thẻ; hướng dẫn cuộn/lọc đã có ở UI). */
   html = replaceInner(
     html,
     "result-count",
-    "Hiển thị " + Math.min(cards.length, CATEGORY_CARDS) + " / " + count + " sản phẩm" +
-      (rest > 0 ? " — cuộn xuống để xem tiếp, hoặc dùng bộ lọc bên trên." : ".")
+    Math.min(cards.length, CATEGORY_CARDS) + " / " + count + " sản phẩm"
   );
   html = replaceText(
     html,
@@ -463,8 +464,7 @@ async function buildAllProductsPage() {
   html = replaceInner(
     html,
     "result-count",
-    "Hiển thị " + Math.min(cards.length, CATEGORY_CARDS) + " / " + cards.length +
-      " sản phẩm — cuộn xuống để xem tiếp, hoặc dùng bộ lọc bên trên."
+    Math.min(cards.length, CATEGORY_CARDS) + " / " + cards.length + " sản phẩm"
   );
   html = replaceText(
     html,

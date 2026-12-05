@@ -7,6 +7,49 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #40 — Dòng đếm gọn + ngừng JS ghi đè meta description
+
+**1. Dòng đếm rút gọn** (anh yêu cầu): `"Hiển thị 48 / 326 sản phẩm — sản phẩm
+hết hàng vẫn hiển thị kèm nhãn "Hết hàng"."` → **`"48 / 326 sản phẩm"`**.
+
+Sửa 3 chỗ: `updateCount()` trong `app.js` (client), 2 chỗ trong
+`prerender.mjs` (trang danh mục + trang tất cả). Bỏ "Hiển thị" ở đầu và 2 câu
+giải thích — nhãn "Hết hàng" đã có trên từng thẻ, hướng dẫn cuộn/lọc đã có ở UI.
+
+`pageLead` cũng rút gọn theo (bỏ câu "Sản phẩm hết hàng vẫn hiển thị...").
+
+**2. BUG THẬT: JS ghi đè meta description của prerender**
+
+Đo trên production trước khi sửa:
+
+| | Nội dung | Độ dài |
+|---|---|---|
+| HTML tĩnh (prerender viết) | "Bộ sưu tập chính hãng DreamLand — 326 mẫu, giá niêm yết theo hãng. Nhắn Zalo đặt hàng tại showroom Đồng Hới, Quảng Bình." | **120** ký tự |
+| Sau khi JS chạy | `pageLead` (bản dài) | **202** ký tự |
+
+Google hiển thị snippet ~155–160 ký tự (mobile ~120) → bản 202 bị **cắt giữa
+câu**, mất phần CTA + địa chỉ. Bản tĩnh 120 ký tự viết cho SEO tốt hơn nhưng
+bị JS phá ngay khi trang tải xong.
+
+**Sửa:** `setCategoryMeta()` kiểm `hasStaticDesc` — nếu trang đã có meta
+description tĩnh thì **giữ nguyên**, chỉ tạo mới khi thật sự thiếu (trang tìm
+kiếm `?q=` không được prerender). Áp cho cả `og:description` và
+`twitter:description`.
+
+**Đo lại sau sửa:** `/danh-muc/bo-suu-tap/` = 120 ký tự (giữ bản tĩnh) ·
+`/danh-muc/dem/` = 112 ký tự · JS không ghi đè · 0 error.
+
+**Gate (+3 assertion, 698 → 701):** HTML tĩnh danh mục có description viết
+riêng ≤160 ký tự, có guard `hasStaticDesc`, og/twitter cũng được bảo vệ.
+
+**Test ngược:** bỏ guard → FAIL "meta description: app.js có guard KHÔNG ghi
+đè bản tĩnh".
+
+**Ghi chú:** `/danh-muc/` (Tất cả sản phẩm) có description **175 ký tự** —
+hơi dài so với khuyến nghị. Đây là bản tĩnh hiện có, chưa sửa vì cần anh
+quyết nội dung.
+
+
 ### #39 — Trang chủ: 8 SP ưu tiên + load bất tận + prerender
 
 Anh hỏi: "vì sao đã có load vô tận nhưng vào trang chủ không thấy?" — **đúng,

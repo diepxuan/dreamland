@@ -1521,6 +1521,36 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
       !/name="robots"/i.test(pHtml)
     );
 
+    /* ---------- Meta description TĨNH không bị JS ghi đè ----------
+       Bug thật: `setCategoryMeta()` ghi đè meta description (viết bởi
+       prerender, 120 ký tự — vừa khung mobile) bằng `pageLead` dài 202 ký
+       tự → Google cắt giữa câu, mất CTA + địa chỉ. Đo trên production:
+       HTML tĩnh 120 ký tự → sau khi JS chạy thành 202 ký tự. */
+    {
+      /* HTML tĩnh phải có description riêng cho danh mục (không phải rỗng,
+         không phải bản chung chung như page-lead). */
+      const bstHtml = readFileSync(join(DOCS, "danh-muc", "bo-suu-tap", "index.html"), "utf8");
+      const bstDesc = (bstHtml.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "";
+      check(
+        "meta description: HTML tĩnh danh mục là bản viết riêng (≤160 ký tự)",
+        bstDesc.length > 40 && bstDesc.length <= 160 && /Zalo|showroom/i.test(bstDesc),
+        bstDesc.length + " ký tự: " + bstDesc.slice(0, 60)
+      );
+      /* JS KHÔNG được ghi đè: phải có guard hasStaticDesc và chỉ upsert
+         description khi THIẾU (trang tìm kiếm / không prerender). */
+      check(
+        "meta description: app.js có guard KHÔNG ghi đè bản tĩnh",
+        /var hasStaticDesc = false;/.test(appJs) &&
+          /if \(!hasStaticDesc\) \{\s*\/\*[\s\S]{0,120}upsertMeta\("name", "description"/.test(appJs)
+      );
+      /* og:description + twitter:description cũng phải được bảo vệ. */
+      check(
+        "meta description: og/twitter description cũng không ghi đè",
+        /if \(!hasStaticDesc\) upsertMeta\("property", "og:description"/.test(appJs) &&
+          /if \(!hasStaticDesc\) upsertMeta\("name", "twitter:description"/.test(appJs)
+      );
+    }
+
     /* ---------- Trang chủ: load bất tận + prerender ---------- */
     {
       const idxTpl = readFileSync(join(SRC, "index.html"), "utf8");
@@ -1725,7 +1755,26 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
     const bigHtml = existsSync(bigPath) ? readFileSync(bigPath, "utf8") : "";
     const bigCards = (bigHtml.match(/<article class="card">/g) || []).length;
     check("prerender: danh mục lớn (326 SP) bị cắt còn ≤48 thẻ để trang nhẹ", bigCards > 0 && bigCards <= 48, "số card: " + bigCards);
-    check("prerender: trang danh mục ghi rõ đã cắt bao nhiêu", /Hiển thị \d+ \/ \d+ sản phẩm/.test(bigHtml));
+    /* Dòng đếm dạng "24 / 326 sản phẩm" — KHÔNG còn "Hiển thị" ở đầu và
+       không còn câu "sản phẩm hết hàng vẫn hiển thị..." phía sau (nhãn
+       "Hết hàng" đã có trên từng thẻ). Kiểm đúng định dạng mới. */
+    check(
+      "prerender: dòng đếm dạng 'N / M sản phẩm' (gọn, không 'Hiển thị')",
+      /id="result-count">24 \/ 326 sản phẩm</.test(bigHtml),
+      (bigHtml.match(/id="result-count">([^<]*)/) || [])[1]
+    );
+    /* Chặn tái xuất hiện 2 câu giải thích dài: nhãn "Hết hàng" đã có trên
+       từng thẻ, hướng dẫn cuộn/lọc đã có ở UI. */
+    check(
+      "dòng đếm: KHÔNG còn 'Hiển thị' / 'hết hàng vẫn hiển thị' trong HTML tĩnh",
+      !/result-count">Hiển thị/.test(bigHtml) &&
+        !/result-count">[^<]*hết hàng vẫn hiển thị/.test(bigHtml)
+    );
+    check(
+      "dòng đếm: app.js cũng không còn 2 câu đó",
+      !/"Hiển thị " \+ Math\.min/.test(appJs) &&
+        !/hết hàng vẫn hiển thị kèm nhãn/.test(appJs)
+    );
 
     const countIdx = (dir) => {
       /* Trang prerender sinh vào docs/ (Pages phục vụ từ /docs). */

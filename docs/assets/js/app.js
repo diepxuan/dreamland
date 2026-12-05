@@ -964,7 +964,9 @@
     if (cat) {
       baseList = productsInCategory(products, categories, cat.id);
       pageTitle = cat.name;
-      pageLead = "Có " + baseList.length + " mẫu trong danh mục này (kể cả danh mục con), giá niêm yết theo hãng. Bấm vào ảnh hoặc tên sản phẩm để xem chi tiết và bảng giá theo kích thước. Sản phẩm hết hàng vẫn hiển thị kèm nhãn “Hết hàng”.";
+      /* Rút gọn: bỏ câu "Sản phẩm hết hàng vẫn hiển thị..." — nhãn "Hết
+         hàng" đã có trên từng thẻ, không cần nhắc lại. */
+      pageLead = "Có " + baseList.length + " mẫu trong danh mục này (kể cả danh mục con), giá niêm yết theo hãng.";
       var root = rootCategoryOf(cat, categories);
       var crumb = '<a href="index.html">Trang chủ</a>';
       if (root && root.id !== cat.id) crumb += ' / <a href="' + esc(categoryUrl(root.id)) + '">' + esc(root.name) + "</a>";
@@ -987,7 +989,7 @@
     } else {
       baseList = products;
       pageTitle = "Tất cả sản phẩm";
-      pageLead = "Đầy đủ " + products.length + " mẫu, giá niêm yết theo hãng. Bấm vào ảnh hoặc tên sản phẩm để xem chi tiết và bảng giá theo kích thước. Sản phẩm hết hàng vẫn hiển thị kèm nhãn “Hết hàng”.";
+      pageLead = "Đầy đủ " + products.length + " mẫu, giá niêm yết theo hãng.";
       if (crumbEl) crumbEl.innerHTML = '<a href="index.html">Trang chủ</a> / Tất cả sản phẩm';
     }
     if (titleEl) titleEl.textContent = pageTitle;
@@ -1050,13 +1052,13 @@
       return list;
     }
 
+    /* Dòng đếm: chỉ "N / M sản phẩm".
+       Trước đây thêm "Hiển thị" ở đầu và 2 câu giải thích dài phía sau
+       ("sản phẩm hết hàng vẫn hiển thị..."). Nay rút gọn — nhãn "Hết hàng"
+       đã có sẵn trên từng thẻ nên không cần nhắc lại bằng câu. */
     function updateCount() {
       var total = currentList.length;
-      countEl.textContent =
-        "Hiển thị " + Math.min(shown, total) + " / " + total + " sản phẩm" +
-        (currentList.some(isOOS) || stockSelect.value !== "in"
-          ? " — sản phẩm hết hàng vẫn hiển thị kèm nhãn “Hết hàng”."
-          : ".");
+      countEl.textContent = Math.min(shown, total) + " / " + total + " sản phẩm";
     }
 
     /* Render thêm một trang. initial=true thì XOÁ lưới trước (đổi danh mục /
@@ -1291,18 +1293,38 @@
     var url = absPageUrl(canonical);
     var ogImg = SITE_ORIGIN + "/assets/img/og-dreamlandvn.png";
     var title = pageTitle + " | DreamLand Điệp Xuân";
-    var desc = String(pageLead || "").slice(0, 300);
 
-    /* meta name="description" là thẻ Google ĐỌC để làm snippet (khác
-       og:description chỉ dùng cho mạng xã hội) — phải cập nhật cùng. */
-    upsertMeta("name", "description", desc);
+    /* ---------- KHÔNG ghi đè meta description trên trang ĐÃ prerender ----------
+       Prerender viết description riêng cho từng danh mục, ví dụ:
+         "Bộ sưu tập chính hãng DreamLand — 326 mẫu, giá niêm yết theo hãng.
+          Nhắn Zalo đặt hàng tại showroom Đồng Hới, Quảng Bình."
+       (120 ký tự — vừa khung mobile ~120, đủ tên + số mẫu + CTA + địa chỉ).
+       Trước đây hàm này GHI ĐÈ bằng `pageLead` dài 202 ký tự → Google cắt
+       giữa câu ở ~155 ký tự, mất phần CTA/địa chỉ. Đó là bug thật: bản tĩnh
+       viết cho SEO tốt hơn nhưng bị JS phá ngay khi trang tải xong.
+       Nay: nếu trang đã có meta description TĨNH (do prerender sinh) thì giữ
+       nguyên. Chỉ tạo mới khi THIẾT THẬT (trang tìm kiếm ?q= không được
+       prerender, hoặc bản build cũ thiếu thẻ). */
+    var hasStaticDesc = false;
+    try {
+      var md = document.head && document.head.querySelector
+        ? document.head.querySelector('meta[name="description"]')
+        : null;
+      hasStaticDesc = !!(md && String(md.getAttribute("content") || "").trim());
+    } catch (e) { hasStaticDesc = false; }
+
+    var desc = String(pageLead || "").slice(0, 300);
+    if (!hasStaticDesc) {
+      /* Trang tìm kiếm / trang không prerender: cần mô tả riêng. */
+      upsertMeta("name", "description", desc);
+    }
     upsertMeta("property", "og:title", title);
-    upsertMeta("property", "og:description", desc);
+    if (!hasStaticDesc) upsertMeta("property", "og:description", desc);
     upsertMeta("property", "og:url", url);
     upsertMeta("property", "og:type", "website");
     upsertMeta("property", "og:image", ogImg);
     upsertMeta("name", "twitter:title", title);
-    upsertMeta("name", "twitter:description", desc);
+    if (!hasStaticDesc) upsertMeta("name", "twitter:description", desc);
     upsertMeta("name", "twitter:image", ogImg);
     upsertLink("canonical", url);
   }
