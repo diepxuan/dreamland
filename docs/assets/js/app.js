@@ -843,22 +843,99 @@
   }
 
   /* ---------- trang chủ ---------- */
+  /* ---------- load bất tận dùng chung (trang chủ + trang danh mục) ----------
+     Tách khỏi initCategory để trang chủ dùng lại được. `state` là object
+     {list, shown, pageSize}; `onMore` được gọi khi cần thêm thẻ.
+     Trả về hàm render() để caller điều khiển (reset khi đổi bộ lọc). */
+  function mountInfinite(opts) {
+    var grid = opts.grid;
+    var state = opts.state;
+    var cardOf = opts.cardOf;
+    var onCount = opts.onCount || function () {};
+    var observer = null;
+
+    function render(reset) {
+      if (reset) {
+        grid.innerHTML = "";
+        state.shown = 0;
+      }
+      var next = state.list.slice(state.shown, state.shown + state.pageSize);
+      if (next.length) {
+        grid.insertAdjacentHTML("beforeend", next.map(cardOf).join("\n"));
+        bindImageFallbacks(grid);
+        state.shown += next.length;
+      }
+      onCount(state);
+      var more = state.shown < state.list.length;
+      if (opts.sentinel) opts.sentinel.style.display = more ? "block" : "none";
+      if (opts.moreBtn) opts.moreBtn.style.display = more ? "inline-block" : "none";
+      return more;
+    }
+
+    /* IntersectionObserver + rootMargin 600px: nạp TRƯỚC khi user chạm đáy
+       để gần như không thấy khoảng trắng. Không có observer (WebView cũ
+       trong Zalo/Facebook) thì nút "Xem thêm" thay thế. */
+    if (opts.sentinel && typeof IntersectionObserver === "function") {
+      observer = new IntersectionObserver(
+        function (entries) {
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting && state.shown < state.list.length) {
+              render(false);
+              break;
+            }
+          }
+        },
+        { rootMargin: "600px 0px" }
+      );
+      observer.observe(opts.sentinel);
+    }
+    if (opts.moreBtn) {
+      opts.moreBtn.addEventListener("click", function () {
+        render(false);
+        if (opts.moreBtn.scrollIntoView) opts.moreBtn.scrollIntoView({ block: "nearest" });
+      });
+    }
+    return render;
+  }
+
+  /* Trang chủ: 8 SP "tiêu biểu" + load bất tận tiếp nối.
+     THỨ TỰ ƯU TIÊN (dùng chung thuật toán với "Phù hợp với bạn" ở trang danh
+     mục — cùng seed nên một khách thấy nhất quán giữa các trang):
+       1. Cá nhân hoá theo seed (khách quay lại) — như trang danh mục
+       2. Khách mới: giữ thứ tự prerender để không giật
+     Trước đây trang chủ LUÔN lấy 8 SP đầu theo tên A–Z → mọi khách thấy y hệt
+     nhau và 508 SP còn lại không bao giờ xuất hiện trên trang chủ.
+     Nay: 8 SP đầu là "gu" của khách, cuộn xuống nạp tiếp 24/lần tới hết 516. */
   function initHome(data) {
     var site = data.site;
+    var products = data.products || [];
     /* Nút "Xem tất cả ... sản phẩm": số lượng lấy từ catalog thay vì ghi cứng
        trong HTML (sync thêm/gỡ SP là số này lệch ngay trên trang chủ). */
     var more = document.getElementById("more-products");
-    if (more) more.textContent = "Xem tất cả " + data.products.length + " sản phẩm →";
+    if (more) more.textContent = "Xem tất cả " + products.length + " sản phẩm →";
+
     var grid = document.getElementById("featured-grid");
-    if (grid) {
-      /* Chọn 8 mẫu đầu tiên theo tên A–Z, trung lập và ổn định. */
-      var featured = data.products
-        .slice()
-        .sort(function (a, b) { return a.name < b.name ? -1 : 1; })
-        .slice(0, 8);
-      grid.innerHTML = featured.map(function (p) { return cardHTML(p, site, data.categories); }).join("\n");
-      bindImageFallbacks(grid);
-    }
+    if (!grid) return;
+
+    /* Danh sách ưu tiên: cùng seed với trang danh mục. */
+    var ps = ensureSeed();
+    var ordered = ps.existed ? applyPersonalOrder(products, ps.seed) : products;
+
+    /* 8 thẻ đầu là "tiêu biểu" (ưu tiên 1-8 của danh sách đã xếp), phần còn
+       lại nạp dần khi cuộn — KHÔNG trùng 8 thẻ đầu. */
+    var state = { list: ordered, shown: 0, pageSize: 8 };
+    var render = mountInfinite({
+      grid: grid,
+      state: state,
+      sentinel: document.getElementById("load-sentinel"),
+      moreBtn: document.getElementById("load-more"),
+      cardOf: function (p) { return cardHTML(p, site, data.categories); }
+    });
+    /* Trang đầu = 8 SP tiêu biểu. Các lần nạp sau 24 thẻ/lần như trang danh
+       mục. KHÔNG gọi render() lần 2 ở đây — làm vậy là nạp 32 thẻ ngay từ
+       đầu, mất ý nghĩa "tiêu biểu 8". */
+    render(true);
+    state.pageSize = 24;
   }
 
   /* ---------- trang danh mục ---------- */
@@ -887,7 +964,9 @@
     if (cat) {
       baseList = productsInCategory(products, categories, cat.id);
       pageTitle = cat.name;
-      pageLead = "Có " + baseList.length + " mẫu trong danh mục này (kể cả danh mục con), giá niêm yết theo hãng. Bấm vào ảnh hoặc tên sản phẩm để xem chi tiết và bảng giá theo kích thước. Sản phẩm hết hàng vẫn hiển thị kèm nhãn “Hết hàng”.";
+      /* Rút gọn: bỏ câu "Sản phẩm hết hàng vẫn hiển thị..." — nhãn "Hết
+         hàng" đã có trên từng thẻ, không cần nhắc lại. */
+      pageLead = "Có " + baseList.length + " mẫu trong danh mục này (kể cả danh mục con), giá niêm yết theo hãng.";
       var root = rootCategoryOf(cat, categories);
       var crumb = '<a href="index.html">Trang chủ</a>';
       if (root && root.id !== cat.id) crumb += ' / <a href="' + esc(categoryUrl(root.id)) + '">' + esc(root.name) + "</a>";
@@ -910,7 +989,7 @@
     } else {
       baseList = products;
       pageTitle = "Tất cả sản phẩm";
-      pageLead = "Đầy đủ " + products.length + " mẫu, giá niêm yết theo hãng. Bấm vào ảnh hoặc tên sản phẩm để xem chi tiết và bảng giá theo kích thước. Sản phẩm hết hàng vẫn hiển thị kèm nhãn “Hết hàng”.";
+      pageLead = "Đầy đủ " + products.length + " mẫu, giá niêm yết theo hãng.";
       if (crumbEl) crumbEl.innerHTML = '<a href="index.html">Trang chủ</a> / Tất cả sản phẩm';
     }
     if (titleEl) titleEl.textContent = pageTitle;
@@ -973,13 +1052,13 @@
       return list;
     }
 
+    /* Dòng đếm: chỉ "N / M sản phẩm".
+       Trước đây thêm "Hiển thị" ở đầu và 2 câu giải thích dài phía sau
+       ("sản phẩm hết hàng vẫn hiển thị..."). Nay rút gọn — nhãn "Hết hàng"
+       đã có sẵn trên từng thẻ nên không cần nhắc lại bằng câu. */
     function updateCount() {
       var total = currentList.length;
-      countEl.textContent =
-        "Hiển thị " + Math.min(shown, total) + " / " + total + " sản phẩm" +
-        (currentList.some(isOOS) || stockSelect.value !== "in"
-          ? " — sản phẩm hết hàng vẫn hiển thị kèm nhãn “Hết hàng”."
-          : ".");
+      countEl.textContent = Math.min(shown, total) + " / " + total + " sản phẩm";
     }
 
     /* Render thêm một trang. initial=true thì XOÁ lưới trước (đổi danh mục /
@@ -1214,18 +1293,38 @@
     var url = absPageUrl(canonical);
     var ogImg = SITE_ORIGIN + "/assets/img/og-dreamlandvn.png";
     var title = pageTitle + " | DreamLand Điệp Xuân";
-    var desc = String(pageLead || "").slice(0, 300);
 
-    /* meta name="description" là thẻ Google ĐỌC để làm snippet (khác
-       og:description chỉ dùng cho mạng xã hội) — phải cập nhật cùng. */
-    upsertMeta("name", "description", desc);
+    /* ---------- KHÔNG ghi đè meta description trên trang ĐÃ prerender ----------
+       Prerender viết description riêng cho từng danh mục, ví dụ:
+         "Bộ sưu tập chính hãng DreamLand — 326 mẫu, giá niêm yết theo hãng.
+          Nhắn Zalo đặt hàng tại showroom Đồng Hới, Quảng Bình."
+       (120 ký tự — vừa khung mobile ~120, đủ tên + số mẫu + CTA + địa chỉ).
+       Trước đây hàm này GHI ĐÈ bằng `pageLead` dài 202 ký tự → Google cắt
+       giữa câu ở ~155 ký tự, mất phần CTA/địa chỉ. Đó là bug thật: bản tĩnh
+       viết cho SEO tốt hơn nhưng bị JS phá ngay khi trang tải xong.
+       Nay: nếu trang đã có meta description TĨNH (do prerender sinh) thì giữ
+       nguyên. Chỉ tạo mới khi THIẾT THẬT (trang tìm kiếm ?q= không được
+       prerender, hoặc bản build cũ thiếu thẻ). */
+    var hasStaticDesc = false;
+    try {
+      var md = document.head && document.head.querySelector
+        ? document.head.querySelector('meta[name="description"]')
+        : null;
+      hasStaticDesc = !!(md && String(md.getAttribute("content") || "").trim());
+    } catch (e) { hasStaticDesc = false; }
+
+    var desc = String(pageLead || "").slice(0, 300);
+    if (!hasStaticDesc) {
+      /* Trang tìm kiếm / trang không prerender: cần mô tả riêng. */
+      upsertMeta("name", "description", desc);
+    }
     upsertMeta("property", "og:title", title);
-    upsertMeta("property", "og:description", desc);
+    if (!hasStaticDesc) upsertMeta("property", "og:description", desc);
     upsertMeta("property", "og:url", url);
     upsertMeta("property", "og:type", "website");
     upsertMeta("property", "og:image", ogImg);
     upsertMeta("name", "twitter:title", title);
-    upsertMeta("name", "twitter:description", desc);
+    if (!hasStaticDesc) upsertMeta("name", "twitter:description", desc);
     upsertMeta("name", "twitter:image", ogImg);
     upsertLink("canonical", url);
   }

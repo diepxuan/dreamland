@@ -156,6 +156,12 @@
       </div>
       <p class="lead">Các mẫu tiêu biểu trong catalog DreamLand.</p>
       <div class="grid" id="featured-grid"></div>
+      <!-- Load bất tận tiếp nối 8 SP tiêu biểu: cuộn gần cuối tự nạp thêm 24
+           SP/lần từ catalog.json (0 request) — cùng cơ chế trang danh mục.
+           Nút "Xem thêm" là fallback cho WebView cũ không có
+           IntersectionObserver (Zalo/Facebook). -->
+      <div id="load-sentinel" class="load-sentinel" aria-hidden="true"></div>
+      <p class="load-more-wrap"><button type="button" id="load-more" class="btn btn-ghost">Xem thêm sản phẩm</button></p>
     </section>
 
     <section class="showroom" id="showroom" aria-labelledby="showroom-title">

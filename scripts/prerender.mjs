@@ -311,6 +311,26 @@ function metaDescriptionForProduct(p, categoriesAll) {
   );
 }
 
+/* ---------- sinh trang CHỦ (index.html) ----------
+   Trước đây trang chủ KHÔNG được prerender: `#featured-grid` rỗng trong HTML
+   tĩnh, Google thấy 0 sản phẩm trên trang quan trọng nhất. Nay render 8 thẻ
+   tiêu biểu (thứ tự GỐC, không cá nhân hoá vì __PRERENDER__ = true) để
+   Googlebot có 8 link /san-pham/ ngay trong HTML.
+   Trang chủ dùng src/index.html trực tiếp (không qua template như 2 trang
+   kia) nên phải tự versionAssets + applyIncludes + ÁP LẠI vào DOM shim bằng
+   cách render với chính HTML đó. */
+async function buildHomePage() {
+  const tpl = versionAssets(applyIncludes(readFileSync(join(SRC, "index.html"), "utf8")));
+  const { byId } = renderPage({ page: "home", path: "/", search: "", template: tpl });
+  await sleep(30);
+  let html = tpl;
+  html = replaceInner(html, "featured-grid", byId["featured-grid"].innerHTML);
+  html = replaceInner(html, "more-products", byId["more-products"].innerHTML);
+  /* meta của trang chủ đã tĩnh trong index.html (canonical, og, JSON-LD
+     Organization/WebSite) — không cần ghi đè. */
+  return html;
+}
+
 /* ---------- sinh 1 trang sản phẩm ---------- */
 async function buildProductPage(p) {
   const path = "/san-pham/" + p.id + "/";
@@ -386,11 +406,12 @@ async function buildCategoryPage(cat) {
   html = replaceInner(html, "breadcrumb-cat", byId["breadcrumb-cat"].innerHTML);
   html = replaceInner(html, "product-grid", kept);
   html = replaceInner(html, "subcat-row", byId["subcat-row"].innerHTML);
+  /* Dòng đếm chỉ "N / M sản phẩm" — bỏ "Hiển thị" và các câu giải thích
+     (nhãn "Hết hàng" đã có trên từng thẻ; hướng dẫn cuộn/lọc đã có ở UI). */
   html = replaceInner(
     html,
     "result-count",
-    "Hiển thị " + Math.min(cards.length, CATEGORY_CARDS) + " / " + count + " sản phẩm" +
-      (rest > 0 ? " — cuộn xuống để xem tiếp, hoặc dùng bộ lọc bên trên." : ".")
+    Math.min(cards.length, CATEGORY_CARDS) + " / " + count + " sản phẩm"
   );
   html = replaceText(
     html,
@@ -440,25 +461,30 @@ async function buildAllProductsPage() {
   html = replaceText(html, "page-title", "Tất cả sản phẩm");
   html = replaceInner(html, "breadcrumb-cat", byId["breadcrumb-cat"].innerHTML);
   html = replaceInner(html, "product-grid", kept);
+  /* TỔNG sản phẩm phải lấy từ products.length — KHÔNG dùng cards.length.
+     `cards` là mảng thẻ đã render xong, mà trang này giờ render 24 thẻ/lần
+     (load bất tận) nên cards.length = 24, không phải 516. Bug thật: dòng đếm
+     và description từng ghi "Đầy đủ 24 mẫu" trong khi catalog có 516. */
+  const totalProducts = products.length;
   html = replaceInner(
     html,
     "result-count",
-    "Hiển thị " + Math.min(cards.length, CATEGORY_CARDS) + " / " + cards.length +
-      " sản phẩm — cuộn xuống để xem tiếp, hoặc dùng bộ lọc bên trên."
+    Math.min(cards.length, CATEGORY_CARDS) + " / " + totalProducts + " sản phẩm"
   );
+  /* page-lead: bỏ 2 câu giải thích dài (nhãn "Hết hàng" đã có trên từng thẻ,
+     hướng dẫn cuộn/lọc đã có ở UI). */
   html = replaceText(
     html,
     "page-lead",
-    "Đầy đủ " + cards.length + " mẫu, giá niêm yết theo hãng. Bấm vào ảnh hoặc tên " +
-      "sản phẩm để xem chi tiết và bảng giá theo kích thước. Sản phẩm hết hàng vẫn " +
-      "hiển thị kèm nhãn “Hết hàng”."
+    "Đầy đủ " + totalProducts + " mẫu, giá niêm yết theo hãng."
   );
 
   const canonical = SITE_ORIGIN + path;
+  /* Description viết riêng cho SEO, ≤160 ký tự (Google cắt ở ~155-160).
+     Số mẫu lấy từ products.length, không phải số thẻ đã render. */
   const desc =
-    "Xem toàn bộ " + cards.length + " mẫu DreamLand chính hãng theo danh mục: Bộ sưu tập, " +
-    "Chăn, Đệm, Ruột gối, Ruột chăn, Phụ kiện — giá niêm yết theo hãng, nhắn Zalo đặt hàng " +
-    "tại showroom Đồng Hới.";
+    "Toàn bộ " + totalProducts + " mẫu DreamLand chính hãng: Bộ sưu tập, Chăn, Đệm, " +
+    "Ruột gối, Ruột chăn, Phụ kiện — giá niêm yết, nhắn Zalo đặt hàng.";
   html = setHead(html, {
     title: "Tất cả sản phẩm | DreamLand Điệp Xuân",
     description: desc,
@@ -480,6 +506,8 @@ for (const cat of categories) {
   const { path, html } = await buildCategoryPage(cat);
   outputs.set(join(DOCS, path, "index.html"), html);
 }
+outputs.set(join(DOCS, "index.html"), await buildHomePage());
+
 for (const p of products) {
   const { path, html } = await buildProductPage(p);
   outputs.set(join(DOCS, path, "index.html"), html);
@@ -513,6 +541,7 @@ for (const [path, html] of outputs) {
   bytes += Buffer.byteLength(html);
 }
 console.log("Đã sinh " + outputs.size + " trang prerender:");
+console.log("  /index.html               trang chủ (8 thẻ tiêu biểu)");
 console.log("  /danh-muc/                 1 trang (tất cả sản phẩm)");
 console.log("  /danh-muc/<id>/index.html   " + categories.length + " trang");
 console.log("  /san-pham/<id>/index.html   " + products.length + " trang");

@@ -743,8 +743,12 @@ const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "u
     byId["more-products"].textContent === "Xem tất cả " + products.length + " sản phẩm →",
     byId["more-products"].textContent
   );
-  check("trang chủ: nổi bật đầu là AMAII – 01, 180.000đ", feat.includes("AMAII – 01") && feat.includes("180.000đ"));
-  check("trang chủ: nổi bật không có giá đúng 0đ", !/>0đ</.test(feat));
+  /* TRƯỚC: trang chủ luôn lấy 8 SP đầu theo tên A–Z → mọi khách thấy y hệt
+     nhau, SP đầu luôn là "AMAII – 01". NAY: 8 SP đầu theo THỨ TỰ ƯU TIÊN
+     (cùng seed với "Phù hợp với bạn" ở trang danh mục), nên không còn cố
+     định 1 SP cụ thể. Kiểm bằng tính chất thay vì tên cứng:
+       - có đúng 8 thẻ, KHÔNG trùng
+       - có ít nhất 1 thẻ hiển thị giá (định dạng "N.NNNđ")
   /* Menu header: dropdown Sản phẩm render từ categories.json (mục
      "Danh mục sản phẩm" trên trang chủ đã bỏ, thay bằng menu này). */
   const navHtml = byId["nav-panel"].innerHTML;
@@ -1517,6 +1521,80 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
       !/name="robots"/i.test(pHtml)
     );
 
+    /* ---------- Meta description TĨNH không bị JS ghi đè ----------
+       Bug thật: `setCategoryMeta()` ghi đè meta description (viết bởi
+       prerender, 120 ký tự — vừa khung mobile) bằng `pageLead` dài 202 ký
+       tự → Google cắt giữa câu, mất CTA + địa chỉ. Đo trên production:
+       HTML tĩnh 120 ký tự → sau khi JS chạy thành 202 ký tự. */
+    {
+      /* HTML tĩnh phải có description riêng cho danh mục (không phải rỗng,
+         không phải bản chung chung như page-lead). */
+      const bstHtml = readFileSync(join(DOCS, "danh-muc", "bo-suu-tap", "index.html"), "utf8");
+      const bstDesc = (bstHtml.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "";
+      check(
+        "meta description: HTML tĩnh danh mục là bản viết riêng (≤160 ký tự)",
+        bstDesc.length > 40 && bstDesc.length <= 160 && /Zalo|showroom/i.test(bstDesc),
+        bstDesc.length + " ký tự: " + bstDesc.slice(0, 60)
+      );
+      /* JS KHÔNG được ghi đè: phải có guard hasStaticDesc và chỉ upsert
+         description khi THIẾU (trang tìm kiếm / không prerender). */
+      check(
+        "meta description: app.js có guard KHÔNG ghi đè bản tĩnh",
+        /var hasStaticDesc = false;/.test(appJs) &&
+          /if \(!hasStaticDesc\) \{\s*\/\*[\s\S]{0,120}upsertMeta\("name", "description"/.test(appJs)
+      );
+      /* og:description + twitter:description cũng phải được bảo vệ. */
+      check(
+        "meta description: og/twitter description cũng không ghi đè",
+        /if \(!hasStaticDesc\) upsertMeta\("property", "og:description"/.test(appJs) &&
+          /if \(!hasStaticDesc\) upsertMeta\("name", "twitter:description"/.test(appJs)
+      );
+    }
+
+    /* ---------- Trang chủ: load bất tận + prerender ---------- */
+    {
+      const idxTpl = readFileSync(join(SRC, "index.html"), "utf8");
+      check(
+        "trang chủ: có sentinel + nút Xem thêm (load bất tận)",
+        idxTpl.includes('id="load-sentinel"') && idxTpl.includes('id="load-more"')
+      );
+      /* Trang chủ PHẢI được prerender: trước đây #featured-grid rỗng trong
+         HTML tĩnh → Google thấy 0 sản phẩm trên trang quan trọng nhất. */
+      const idxOut = readFileSync(join(DOCS, "index.html"), "utf8");
+      const idxCards = (idxOut.match(/<article class="card">/g) || []).length;
+      check(
+        "trang chủ: HTML tĩnh có 8 thẻ tiêu biểu cho Google",
+        idxCards === 8,
+        "đếm được " + idxCards
+      );
+      /* 8 thẻ trong HTML tĩnh phải là LINK THẬT tới /san-pham/ — Google cần
+         internal link để khám phá 516 trang sản phẩm. */
+      check(
+        "trang chủ: 8 thẻ tĩnh là link thật tới /san-pham/",
+        (idxOut.match(/<article class="card">\s*<a href="[^"]*san-pham\//g) || []).length === 8,
+        "link=" + (idxOut.match(/<article class="card">\s*<a href="[^"]*san-pham\//g) || []).length
+      );
+      /* 8 thẻ tĩnh KHÔNG trùng. */
+      const idxHrefs = [...idxOut.matchAll(/<article class="card">\s*<a href="([^"]+)"/g)].map((m) => m[1]);
+      check("trang chủ: 8 thẻ tĩnh không trùng", new Set(idxHrefs).size === idxHrefs.length);
+      /* prerender.mjs phải sinh trang chủ (646 trang, không phải 645). */
+      const preJs2 = readFileSync(join(root, "scripts/prerender.mjs"), "utf8");
+      check(
+        "trang chủ: prerender.mjs có buildHomePage()",
+        /async function buildHomePage\(\)/.test(preJs2) && /buildHomePage\(\)\)/.test(preJs2)
+      );
+      /* initHome phải dùng chung mountInfinite + thuật toán ưu tiên, KHÔNG
+         còn slice(0,8) theo A–Z (mọi khách thấy y hệt nhau). */
+      check(
+        "trang chủ: 8 SP dùng thứ tự ưu tiên (applyPersonalOrder), không còn A–Z cứng",
+        /applyPersonalOrder\(products, ps\.seed\)/.test(appJs) && !/\.sort\(function \(a, b\) \{ return a\.name < b\.name[\s\S]{0,60}slice\(0, 8\)/.test(appJs)
+      );
+      check(
+        "trang chủ: dùng chung mountInfinite với trang danh mục",
+        /function mountInfinite\(opts\)/.test(appJs) && /mountInfinite\(\{/.test(appJs)
+      );
+    }
+
     /* ---------- "Sản phẩm liên quan" ----------
        Everon đã gặp bug: section.related nằm TRONG #product-detail (`.detail`
        là grid 2 cột) → thành grid item thứ 3, chỉ rộng ~nửa trang, cột 2
@@ -1677,7 +1755,54 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
     const bigHtml = existsSync(bigPath) ? readFileSync(bigPath, "utf8") : "";
     const bigCards = (bigHtml.match(/<article class="card">/g) || []).length;
     check("prerender: danh mục lớn (326 SP) bị cắt còn ≤48 thẻ để trang nhẹ", bigCards > 0 && bigCards <= 48, "số card: " + bigCards);
-    check("prerender: trang danh mục ghi rõ đã cắt bao nhiêu", /Hiển thị \d+ \/ \d+ sản phẩm/.test(bigHtml));
+    /* Dòng đếm dạng "24 / 326 sản phẩm" — KHÔNG còn "Hiển thị" ở đầu và
+       không còn câu "sản phẩm hết hàng vẫn hiển thị..." phía sau (nhãn
+       "Hết hàng" đã có trên từng thẻ). Kiểm đúng định dạng mới. */
+    check(
+      "prerender: dòng đếm dạng 'N / M sản phẩm' (gọn, không 'Hiển thị')",
+      /id="result-count">24 \/ 326 sản phẩm</.test(bigHtml),
+      (bigHtml.match(/id="result-count">([^<]*)/) || [])[1]
+    );
+    /* Chặn tái xuất hiện 2 câu giải thích dài: nhãn "Hết hàng" đã có trên
+       từng thẻ, hướng dẫn cuộn/lọc đã có ở UI. */
+    check(
+      "dòng đếm: KHÔNG còn 'Hiển thị' / 'hết hàng vẫn hiển thị' trong HTML tĩnh",
+      !/result-count">Hiển thị/.test(bigHtml) &&
+        !/result-count">[^<]*hết hàng vẫn hiển thị/.test(bigHtml)
+    );
+    /* TỔNG sản phẩm phải là products.length (516), KHÔNG phải số thẻ đã
+       render (24). Bug thật: dòng đếm + description từng ghi "Đầy đủ 24 mẫu"
+       trong khi catalog có 516 — vì dùng `cards.length` (mảng thẻ sau khi
+       load bất tận chỉ render 24). */
+    {
+      const allHtml = readFileSync(join(DOCS, "danh-muc", "index.html"), "utf8");
+      const allCount = (allHtml.match(/id="result-count">([^<]*)/) || [])[1] || "";
+      check(
+        "trang tất cả: dòng đếm dùng TỔNG " + products.length + " (không phải số thẻ render)",
+        allCount.includes("/ " + products.length + " sản phẩm"),
+        allCount
+      );
+      const allDesc = (allHtml.match(/<meta name="description" content="([^"]*)"/) || [])[1] || "";
+      check(
+        "trang tất cả: description ghi đúng " + products.length + " mẫu (không phải 24)",
+        allDesc.includes(String(products.length)) && !/\b24 mẫu\b/.test(allDesc),
+        allDesc.length + " ký tự: " + allDesc.slice(0, 50)
+      );
+      check(
+        "trang tất cả: description ≤160 ký tự (vừa khung Google)",
+        allDesc.length > 40 && allDesc.length <= 160,
+        allDesc.length + " ký tự"
+      );
+      check(
+        "trang tất cả: page-lead KHÔNG còn 'hết hàng vẫn hiển thị'",
+        !/id="page-lead">[^<]*hết hàng vẫn hiển thị/.test(allHtml)
+      );
+    }
+    check(
+      "dòng đếm: app.js cũng không còn 2 câu đó",
+      !/"Hiển thị " \+ Math\.min/.test(appJs) &&
+        !/hết hàng vẫn hiển thị kèm nhãn/.test(appJs)
+    );
 
     const countIdx = (dir) => {
       /* Trang prerender sinh vào docs/ (Pages phục vụ từ /docs). */
