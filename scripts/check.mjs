@@ -297,6 +297,50 @@ check(
 );
 check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && routerJs.includes("mouseover"));
 
+/* ---------- Tách shell.js cho 9 trang policy ----------
+   Trang policy có HTML TĨNH đầy đủ, chỉ cần JS render menu/footer/nút Zalo.
+   Trước đây tải app.js 88,5 KB (26,3 KB gzip) chỉ để làm việc đó. */
+{
+  const shellJs = readFileSync(join(SRC, "assets/js/shell.js"), "utf8");
+  check("shell.js: tồn tại", shellJs.length > 5000, shellJs.length + " bytes");
+  /* shell.js phải có ĐỦ hàm shell cần — thiếu 1 hàm là menu/fab/Zalo vỡ.
+     `locationsHTML` từng bị sót → bindSite throw → menu KHÔNG render,
+     nhưng vẫn 0 JS error vì catch nuốt. Chỉ Chromium mới thấy. */
+  for (const fn of [
+    "esc", "zaloUrl", "variantLabel", "zaloMessage", "zaloButtonsHTML",
+    "hotlinePhone", "categoryUrl", "childCategories", "locationsHTML",
+    "bindSite", "mountContactFab", "renderNavMenu", "setNavActive", "bindNavMenu"
+  ]) {
+    check("shell.js: có function " + fn + "()", new RegExp("function " + fn + "\\(").test(shellJs));
+  }
+  check(
+    "shell.js: KHÔNG chứa code sản phẩm (cardHTML/initDetail/initCategory)",
+    !/function cardHTML\(/.test(shellJs) && !/function initDetail\(/.test(shellJs) && !/function initCategory\(/.test(shellJs)
+  );
+  /* Kiểm CODE thực (không kiểm comment — tài liệu trong file có nhắc
+     "KHÔNG tải catalog.json" nên regex thô sẽ đụng chính comment đó). */
+  const shellCode = shellJs.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+  check(
+    "shell.js: KHÔNG tải catalog.json (chỉ site + categories)",
+    !/catalog\.json/.test(shellCode) && /site\.json/.test(shellCode) && /categories\.json/.test(shellCode)
+  );
+  /* 9 trang policy dùng shell.js, 4 trang nội dung dùng app.js. */
+  const allHtml = walk(SRC, []).filter((f) => f.endsWith(".html") && !relPath(f).includes("templates/"));
+  const policyPages = allHtml.filter((f) => /data-page="policy"/.test(readFileSync(f, "utf8")));
+  const shellPages = allHtml.filter((f) => /src="assets\/js\/shell\.js"/.test(readFileSync(f, "utf8")));
+  check(
+    "shell.js: 9 trang policy đều dùng shell.js (không dùng app.js)",
+    policyPages.length === 9 && shellPages.length === 9,
+    "policy=" + policyPages.length + " shell=" + shellPages.length
+  );
+  /* build.mjs phải gắn ?v= cho shell.js — thiếu là khách chạy bản cũ 4 giờ. */
+  const buildJs2 = readFileSync(join(root, "scripts/build.mjs"), "utf8");
+  check(
+    "shell.js: build.mjs có contentHash cho shell.js",
+    /"assets\/js\/shell\.js": contentHash\("assets\/js\/shell\.js"\)/.test(buildJs2)
+  );
+}
+
 /* ---------- Load bất tận + cá nhân hoá (README §3.9) ---------- */
 /* Trang danh mục 326 SP: render hết = 5.524 DOM node, re-render 376ms.
    Nay render 24 thẻ/lần (từ catalog.json đã có trong RAM, 0 request) +
@@ -524,17 +568,30 @@ for (const f of htmlFiles) {
   const src = readFileSync(f, "utf8");
   const rel = f.replace(root + "/", "");
   const cssTags = src.match(/href="assets\/css\/style\.css[^"]*"/g) || [];
-  const jsTags = src.match(/src="assets\/js\/app\.js[^"]*"/g) || [];
+  const appTags = src.match(/src="assets\/js\/app\.js[^"]*"/g) || [];
+  const shellTags = src.match(/src="assets\/js\/shell\.js[^"]*"/g) || [];
   check("asset: " + rel + " trỏ style.css đúng 1 lần, không kèm query", cssTags.length === 1 && cssTags[0] === 'href="assets/css/style.css"', cssTags.join(", "));
-  check("asset: " + rel + " trỏ app.js đúng 1 lần, không kèm query", jsTags.length === 1 && jsTags[0] === 'src="assets/js/app.js"', jsTags.join(", "));
-  check("asset: " + rel + " không còn tham số ?v= nào", !src.includes("?v="));
-  /* Router client (Phase 2): mọi trang phải nạp router.js SAU app.js —
-     router cần DreamLandUI.reboot() đã tồn tại. */
-  const routerTag = src.indexOf('src="assets/js/router.js"');
-  const appTag = src.indexOf('src="assets/js/app.js"');
+  /* Trang nội dung (chủ/danh mục/chi tiết) nạp app.js; 9 trang policy nạp
+     shell.js (nhẹ hơn 88,5 KB → 23,2 KB, đo trên production: 184 → 119 KB).
+     Đúng MỘT trong hai, không bao giờ cả hai (sẽ tải trùng). */
   check(
-    "router: " + rel + " nạp router.js sau app.js",
-    routerTag !== -1 && appTag !== -1 && routerTag > appTag
+    "asset: " + rel + " nạp ĐÚNG MỘT trong app.js / shell.js, không query",
+    (appTags.length === 1 && shellTags.length === 0 && appTags[0] === 'src="assets/js/app.js"') ||
+      (shellTags.length === 1 && appTags.length === 0 && shellTags[0] === 'src="assets/js/shell.js"'),
+    "app=" + appTags.join(",") + " shell=" + shellTags.join(",")
+  );
+  check("asset: " + rel + " không còn tham số ?v= nào", !src.includes("?v="));
+  /* Router client: nạp router.js SAU file chính. router gọi
+     `DreamLandUI.reboot()` với guard `if (ui && ui.reboot)` — nên trang
+     policy (chỉ có DreamLandShell) vẫn an toàn: SPA nav ở đó fallback về
+     tải trang bình thường, đúng vì policy là HTML tĩnh. */
+  const routerTag = src.indexOf('src="assets/js/router.js"');
+  const mainTag = src.indexOf('src="assets/js/app.js"') !== -1
+    ? src.indexOf('src="assets/js/app.js"')
+    : src.indexOf('src="assets/js/shell.js"');
+  check(
+    "router: " + rel + " nạp router.js sau file chính (app.js hoặc shell.js)",
+    routerTag !== -1 && mainTag !== -1 && routerTag > mainTag
   );
 }
 check("CSS có màu nhấn đỏ nâu Điệp Xuân #A93C11 + tông sáng cho nền tối", css.includes("--rust: #A93C11") && css.includes("--rust-light: #E86A3C"));

@@ -52,6 +52,7 @@ const siteJson = JSON.parse(readFileSync(join(SRC, "data/site.json"), "utf8"));
         CSS/JS cũ tới 4 giờ sau deploy (đúng lý do cache-bust tồn tại).
    Ràng buộc thứ tự: prerender.mjs vẫn PHẢI chạy SAU build.mjs, vì cần
    docs/data/catalog.json + docs/assets/* (bản đã versioned) để render. */
+/* shell.js cũng cần ?v= — 9 trang policy nạp nó thay app.js. */
 const ASSET_RE = /((?:src|href)=")(assets\/(?:css|js)\/[^"?]+)(")/g;
 function versionAssets(html) {
   return html.replace(ASSET_RE, (m, pre, rel, post) =>
