@@ -7,6 +7,43 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #42 — Tách `shell.js` cho 9 trang policy (payload 184 → 119 KB)
+
+9 trang `data-page="policy"` có HTML tĩnh đầy đủ, chỉ cần JS render menu
+header + footer động + nút Zalo nổi. Trước đây chúng tải toàn bộ `app.js`
+88,5 KB chỉ để làm việc đó.
+
+| | Trước | Sau |
+|---|---|---|
+| JS trang policy | 88,5 KB (`app.js` + `router.js`) | **35 KB** (`shell.js` + `router.js`) |
+| Payload trang policy | **184 KB** | **119 KB (−35%)** |
+
+`shell.js` (22,4 KB) chứa đúng 14 hàm shell cần, không hơn. `app.js` vẫn giữ
+các hàm đó vì trang chủ/danh mục/chi tiết cần — **trùng lặp có chủ ý**, vì dự
+án không có bundler/ESM import.
+
+**Bẫy thật đã gặp:** `bindSite()` gọi `locationsHTML()` — thiếu hàm này thì
+`bindSite` throw → **menu KHÔNG render** (0 `.nav-group`) nhưng **KHÔNG có JS
+error** vì `boot()` có `.catch` nuốt lỗi. Chỉ phát hiện khi đếm DOM bằng
+Chromium. Đây là lý do assertion phải kiểm **từng hàm shell có mặt**, không
+chỉ kiểm file tồn tại.
+
+**Router an toàn:** `router.js` gọi `DreamLandUI.reboot()` với guard
+`if (ui && ui.reboot)`. Trang policy không có `DreamLandUI` → SPA nav fallback
+về tải trang, đúng vì policy là HTML tĩnh.
+
+**Đo bằng Chromium:** policy/showroom/404 đều `nav=6`, `loc=2`, `fab` có,
+`DreamLandShell=object`, JS 35 KB, 0 error.
+
+**Gate (+20 assertion, 705 → 725):** mỗi trang nạp **đúng một** trong
+`app.js`/`shell.js`; 9 trang policy dùng `shell.js`; `shell.js` có đủ 14 hàm;
+không chứa code sản phẩm; không tải `catalog.json` (kiểm code, bỏ comment);
+`build.mjs` có contentHash cho `shell.js`.
+
+**Test ngược:** xoá `locationsHTML` khỏi `shell.js` → FAIL *"shell.js: có
+function locationsHTML()"*.
+
+
 ### #41 — Xoá câu "hết hàng vẫn hiển thị" ở trang Tất cả + sửa "24 mẫu" thành 516
 
 Anh yêu cầu xoá câu "Sản phẩm hết hàng vẫn hiển thị kèm nhãn "Hết hàng"." —

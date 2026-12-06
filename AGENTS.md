@@ -89,6 +89,23 @@ file HTML (10 trang publish + 2 khuôn prerender) chỉ có marker
 
 ---
 
+## 1d. `shell.js` cho 9 trang policy — đừng cho chúng nạp `app.js`
+
+9 trang `data-page="policy"` (`chinh-sach-*`, `dieu-khoan`, `huong-dan`,
+`cau-hoi`, `he-thong-cua-hang`, `404`) nạp **`shell.js`**, KHÔNG nạp `app.js`.
+
+- `shell.js` chỉ có hàm shell: `esc`, `zalo*`, `hotlinePhone`, `categoryUrl`,
+  `childCategories`, `locationsHTML`, `bindSite`, `mountContactFab`,
+  `renderNavMenu`, `setNavActive`, `bindNavMenu`.
+- **Thiếu 1 hàm là menu/fab vỡ**, và vì `boot()` có `.catch` nên **không có
+  JS error** — phải test Chromium, đếm `.nav-group` + `.loc-card`.
+- Thêm hàm shell mới → phải thêm vào CẢ `app.js` và `shell.js`.
+- `check.mjs` kiểm: mỗi trang nạp **đúng một** trong `app.js`/`shell.js`,
+  9 trang policy dùng `shell.js`, `shell.js` có đủ 14 hàm, không chứa code
+  sản phẩm, không tải `catalog.json`.
+
+---
+
 ## 2. Sửa `app.js` thì phải prerender lại
 
 `prerender.mjs` chạy **chính `app.js`** trong DOM shim để sinh 645 trang.
@@ -107,7 +124,7 @@ Sau khi sync ảnh mới, chạy thêm `node scripts/thumbs.mjs` để sinh ản
 ```bash
 node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
 node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
-node scripts/check.mjs              # 705 PASS, 0 FAIL
+node scripts/check.mjs              # 725 PASS, 0 FAIL
 ```
 
 Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy
@@ -244,6 +261,7 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 | **File tạm sync không bị gitignore** | `products.full.jsonl`, `discovery.json`, `run-stats.json` lọt vào PR. Đã thêm vào `.gitignore` |
 | **Thêm lại `?sku=` / `?cat=`** | Đã bỏ hoàn toàn; URL cũ phải 404. 3 assertion chặn. Prerender đọc khuôn từ `src/templates/` nên phải tự `applyIncludes` + `versionAssets` |
 | **`offers` thiếu `price` cho SP giá 0** | Google Merchant báo **critical** cho toàn site → mất rich snippet cả 516 trang. Sự cố thật 12/2026 với 71 SP "Liên hệ". Nay: không giá thì KHÔNG có `offers` |
+| **Quên thêm hàm vào `shell.js`** | Menu/fab trang policy không render nhưng KHÔNG có JS error (bị `.catch` nuốt). Đã xảy ra với `locationsHTML` |
 | **`rm -rf docs` khi test** | **Xoá 1.246 ảnh crawl** (output duy nhất, không sinh lại được) → production 404 toàn bộ ảnh. Đã xảy ra ở PR #26 |
 
 ---
@@ -268,7 +286,7 @@ mọi trang sản phẩm. `check.mjs` quét cả 516 trang để chặn.
 - ~~Redirect 301 từ `?sku=`/`?cat=`~~ — **đã xử lý bằng cách bỏ hẳn**:
   2 khuôn không publish → URL cũ 404, không cần redirect.
 - **Analytics** — chưa có, không đo được traffic và lượt bấm Zalo.
-- **Trang chính sách tải `app.js` 20 KB** — đã tối ưu bỏ `catalog.json` nhưng
-  vẫn tải toàn bộ `app.js` dù chỉ cần `site.json`.
+- ~~Trang chính sách tải `app.js`~~ — **đã xử lý**: tách `shell.js`
+  (88,5 → 35 KB JS, payload 184 → 119 KB).
 - **Sync chưa được verify end-to-end trên CI** — sau khi sửa path phải chạy
   thật 1 lần `workflow_dispatch` và xác nhận 0 file lạc, state cập nhật đúng.

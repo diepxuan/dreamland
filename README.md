@@ -127,9 +127,9 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 
 | Script | Dòng | Việc |
 |---|---|---|
-| `scripts/build.mjs` | 331 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
-| `scripts/prerender.mjs` | 548 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 1.996 dòng | **705 assertion** — gate bắt buộc. |
+| `scripts/build.mjs` | 332 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
+| `scripts/prerender.mjs` | 549 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
+| `scripts/check.mjs` | 2.053 dòng | **725 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 705 assertion
+node scripts/check.mjs              # 6. gate 725 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -478,6 +478,37 @@ trang sản phẩm từ trang chủ.
 trang danh mục, nên một khách thấy cùng "gu" ở cả 2 nơi. Lần đầu vẫn giữ thứ
 tự gốc (không giật), và build vẫn deterministic (646 trang hash giống hệt).
 
+### 3.7g `shell.js` — tách JS cho 9 trang chính sách
+
+9 trang policy (`chinh-sach-*`, `dieu-khoan`, `huong-dan`, `cau-hoi`,
+`he-thong-cua-hang`, `404`) có **HTML tĩnh đầy đủ** — chúng chỉ cần JS để
+render menu header, footer động, nút Zalo nổi.
+
+Trước đây tải toàn bộ `app.js` (88,5 KB) chỉ để làm việc đó:
+
+| | Trước | Sau |
+|---|---|---|
+| JS trang policy | **88,5 KB** (`app.js` + `router.js`) | **35 KB** (`shell.js` + `router.js`) |
+| Payload trang policy | **184 KB** | **119 KB** (−35%) |
+| `catalog.json` | không tải (đã tối ưu #37) | không tải |
+
+`shell.js` chứa **đúng** những gì shell cần: `esc`, `zaloUrl`,
+`variantLabel`, `zaloMessage`, `zaloButtonsHTML`, `hotlinePhone`,
+`categoryUrl`, `childCategories`, `locationsHTML`, `bindSite`,
+`mountContactFab`, `renderNavMenu`, `setNavActive`, `bindNavMenu`.
+
+**Trùng lặp code là đánh đổi có chủ ý:** `app.js` vẫn chứa các hàm này vì
+trang chủ/danh mục/chi tiết cần. Dự án không có bundler, không ESM import —
+tách module thật sẽ phức tạp hơn nhiều so với lợi ích.
+
+**Router vẫn an toàn:** `router.js` gọi `DreamLandUI.reboot()` với guard
+`if (ui && ui.reboot)`. Trang policy không có `DreamLandUI` nên SPA nav ở đó
+fallback về tải trang bình thường — đúng, vì policy là HTML tĩnh.
+
+**Bẫy đã gặp:** `bindSite()` gọi `locationsHTML()` — thiếu hàm này thì
+`bindSite` throw, **menu không render** nhưng **không có JS error** (bị catch
+nuốt). Chỉ phát hiện khi chạy Chromium và thấy `navGroups: 0`.
+
 ### 3.8 Giao diện
 
 - **Mobile-first**, CSS thuần 765 dòng, không framework.
@@ -499,7 +530,7 @@ tự gốc (không giật), và build vẫn deterministic (646 trang hash giốn
 
 ---
 
-## 4. Gate `check.mjs` — 705 assertion
+## 4. Gate `check.mjs` — 725 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

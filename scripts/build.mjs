@@ -228,6 +228,7 @@ function contentHash(rel) {
 const VER = {
   "assets/css/style.css": contentHash("assets/css/style.css"),
   "assets/js/app.js": contentHash("assets/js/app.js"),
+  "assets/js/shell.js": contentHash("assets/js/shell.js"),
   "assets/js/router.js": contentHash("assets/js/router.js"),
   /* SVG logo: ít đổi, nhưng vẫn hash cho nhất quán (rẻ). */
   "assets/img/logo-diep-xuan.svg": contentHash("assets/img/logo-diep-xuan.svg"),
