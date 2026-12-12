@@ -222,6 +222,22 @@
        thumb gallery    : hiện 54-68px             → -88 (2x retina)
      Thumb là phần lãng phí lớn nhất: 9 ảnh gốc ~150 KB = 1,3 MB chỉ để hiện
      9 ô 60×60. Tổng 3 biến thể: 133 MB → 1,8 MB cho thumbs (giảm 99%). */
+  /* URL TUYỆT ĐỐI cho giá trị CSS `url()`.
+     VÌ SAO: `background-image: url(assets/...)` khai trong style.css được
+     trình duyệt resolve TƯƠNG ĐỐI với CSS file (/assets/css/) → thành
+     /assets/css/assets/img/... (sai, 404). Đo thật: beforeBg =
+     "http://.../assets/css/assets/img/products/...".
+     `<img src>` thì resolve theo <base href="/"> nên KHÔNG bị.
+     Hàm này ghép gốc site để url() luôn đúng bất kể CSS nằm đâu. */
+  function absAssetUrl(rel) {
+    var s = String(rel || "");
+    if (!s) return "";
+    if (/^(https?:)?\/\//.test(s) || s.charAt(0) === "/") return s;
+    /* PHẢI bắt đầu bằng "/" — KHÔNG dùng ROOT ("./") vì `url()` trong CSS
+       KHÔNG resolve theo <base href="/">, nó resolve theo vị trí file CSS
+       (/assets/css/style.css) → ra /assets/css/assets/... (404). */
+    return "/" + s.replace(/^\.?\//, "");
+  }
   function sizedSrc(m, suffix) {
     var s = localSrc(m);
     if (!s || !/\.webp$/.test(s)) return s;
@@ -418,9 +434,31 @@
     var leaf = categories ? leafCategory(p, categories) : null;
     /* variant_count: bản nhẹ chỉ có số lượng; bản đầy đủ có mảng variants. */
     var variantCount = typeof p.variant_count === "number" ? p.variant_count : (p.variants || []).length;
+    /* Khung ảnh thẻ: 86,8% ảnh là vuông, 13,2% là chữ nhật (96 ngang +
+       68 dọc). `object-fit: cover` cắt 26–39% với ảnh ngang, 33% với ảnh
+       dọc — có thể mất chính sản phẩm.
+       Nay: `contain` (giữ 100% ảnh) + nền MỜ lấy từ chính ảnh đó, để thẻ
+       không trông trống. Kỹ thuật Apple/Spotify dùng.
+       `--cover` chỉ là URL, không tải thêm — trình duyệt dùng lại ảnh đã có
+       trong cache khi <img> cùng src. */
+    /* Nền mờ dùng biến thể -600 (31 KB TB) thay ảnh gốc (109 KB) — nó bị
+       blur(16px) nên độ nét không quan trọng. */
+    /* Dùng kích thước THẬT để khung ảnh đúng tỉ lệ — không bóp méo, không
+       cắt, và KHÔNG layout shift (biết trước tỉ lệ nên chừa đúng chỗ).
+       Ưu tiên data từ catalog (w/h/ratio do build.mjs join từ manifest);
+       thiếu thì mặc định 1 (vuông) như cũ.
+       `.card-media` nhận --cover (nền mờ) + --shift (khung chừa chỗ). */
+    var cw = coverM && coverM.w ? coverM.w : 0;
+    var ch = coverM && coverM.h ? coverM.h : 0;
+    /* Clamp 0.75–1.6 NGAY Ở ĐÂY (không dùng CSS clamp(var()) — Chrome trả
+       1/1). Ảnh quá dọc/ngang vẫn giữ khung hợp lý cho lưới 1 cột. */
+    var ratio = cw && ch ? Math.min(1.6, Math.max(0.75, cw / ch)) : 1;
+    var coverCss = coverM && coverM.src
+      ? ' style="--cover:url(' + esc(absAssetUrl(thumbSrc(coverM))) + ');--ratio:' + (Math.round(ratio * 100) / 100) + '"'
+      : "";
     return (
       '<article class="card">' +
-      '<a href="' + esc(productUrl(p)) + '" aria-label="' + esc(p.name) + '">' +
+      '<a class="card-media"' + coverCss + ' href="' + esc(productUrl(p)) + '" aria-label="' + esc(p.name) + '">' +
       imgHTML(coverM, p.name + " — " + (p.sku || p.id), ' loading="lazy" width="600" height="600"' + (isOOS(p) ? ' class="oos-img"' : ""), "card") +
       "</a>" +
       oos +
@@ -1501,8 +1539,12 @@
           '<button type="button" class="gal-nav gal-next" data-gal="next" aria-label="Ảnh sau">›</button>' +
           '<span class="gal-count">' + (galIndex + 1) + " / " + galCount() + "</span>"
         : "";
+      /* Nền mờ cùng ảnh (xem CSS .gallery .main-wrap::before). Ảnh chữ nhật
+         hiển thị `contain` nên thừa 2 bên — nền mờ lấp khoảng trống.
+         `--main-cover` chỉ là URL, dùng lại ảnh đã cache, 0 request thêm. */
+      var coverCss = m && localSrc(m) ? ' style="--main-cover:url(' + esc(absAssetUrl(sizedSrc(m, "-800"))) + ')"' : "";
       return (
-        '<div class="main-wrap">' +
+        '<div class="main-wrap"' + coverCss + '>' +
         '<button type="button" class="main-btn" data-gal="zoom" aria-label="Bấm để xem ảnh lớn">' +
         imgHTML(m, p.name + " — " + (p.sku || p.id), ' id="main-img" class="main-img" data-full="' + esc(localSrc(m)) + '"', "main") +
         "</button>" +

@@ -39,6 +39,24 @@ const SITEMAP_PATH = join(DOCS, "sitemap.xml");
 const products = JSON.parse(readFileSync(join(SRC, "data/products.json"), "utf8"));
 const categories = JSON.parse(readFileSync(join(SRC, "data/categories.json"), "utf8")).categories;
 
+/* ---------- kích thước ảnh: join từ image-manifest ----------
+   `products.json` có media[].width/height = null (scrape-full không đo).
+   `image-manifest.json` CÓ kích thước thật (images.mjs chạy `ffprobe`).
+   Không join thì client không biết ảnh nào chữ nhật → phải dùng
+   `object-fit: cover` cho tất cả → cắt 26–39% với 13,2% ảnh.
+   Key của manifest là `local_path`, khớp `media[].src`. */
+const imageManifest = JSON.parse(
+  readFileSync(join(SRC, "data/image-manifest.json"), "utf8")
+).images;
+
+/* Trả {w,h} cho 1 media, ưu tiên số đo trong manifest. */
+function mediaSize(m) {
+  const hit = m && m.src ? imageManifest[m.src] : null;
+  const w = Number(m && m.width) || Number(hit && hit.width) || 0;
+  const h = Number(m && m.height) || Number(hit && hit.height) || 0;
+  return { w, h };
+}
+
 /* ---------- 1. catalog.json (bản nhẹ) ---------- */
 /* Giữ đúng những trường giao diện dùng để vẽ thẻ sản phẩm + lọc + sắp xếp:
    id/slug/sku/name (định danh + tìm kiếm + hiển thị), price/compare_at_price
@@ -50,9 +68,26 @@ function coverOf(p) {
   const media = p.media || [];
   const m = media.find((x) => x.role === "cover") || media[0];
   if (!m) return null;
-  // Chỉ giữ trường giao diện đọc: src (ảnh tự lưu), source_url (dự phòng),
-  // alt. Bỏ sha256/bytes/width/height/updated_at — chỉ dùng lúc build ảnh.
-  return { src: m.src || "", source_url: m.source_url || "", alt: m.alt || "" };
+  /* GIỮ width/height/ratio: 13,2% ảnh là chữ nhật (96 ngang + 68 dọc), cần
+     biết tỉ lệ để hiển thị đúng và để sau này chọn layout thông minh (ảnh
+     ngang rộng → thẻ 2 cột).
+     Trước đây cố ý bỏ vì "chỉ dùng lúc build ảnh" — ĐÚNG cho lúc đó, nhưng
+     khi ảnh chữ nhật lộ vấn đề thì thiếu thông tin này ở client.
+     +40 B/thẻ × 490 thẻ = ~20 KB thô (rất rẻ so với việc không biết tỉ lệ).
+     Bỏ sha256/bytes/updated_at — thật sự chỉ dùng lúc build. */
+  const { w, h } = mediaSize(m);
+  return {
+    src: m.src || "",
+    source_url: m.source_url || "",
+    alt: m.alt || "",
+    w: w,
+    h: h,
+    /* ratio làm tròn 2 số — dùng trực tiếp trong CSS aspect-ratio. */
+    ratio: w && h ? Math.round((w / h) * 100) / 100 : 1,
+    /* true nếu lệch khỏi vuông >5% — client dùng để quyết định hiển thị. */
+    wide: w && h ? w / h > 1.05 : false,
+    tall: w && h ? h / w > 1.05 : false
+  };
 }
 
 const catalog = products.map((p) => ({

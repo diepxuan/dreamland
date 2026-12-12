@@ -124,7 +124,7 @@ Sau khi sync ảnh mới, chạy thêm `node scripts/thumbs.mjs` để sinh ản
 ```bash
 node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
 node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
-node scripts/check.mjs              # 753 PASS, 0 FAIL
+node scripts/check.mjs              # 764 PASS, 0 FAIL
 ```
 
 Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy
@@ -262,6 +262,9 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 | **Thêm lại `?sku=` / `?cat=`** | Đã bỏ hoàn toàn; URL cũ phải 404. 3 assertion chặn. Prerender đọc khuôn từ `src/templates/` nên phải tự `applyIncludes` + `versionAssets` |
 | **`offers` thiếu `price` cho SP giá 0** | Google Merchant báo **critical** cho toàn site → mất rich snippet cả 516 trang. Sự cố thật 12/2026 với 71 SP "Liên hệ". Nay: không giá thì KHÔNG có `offers` |
 | **Quên thêm hàm vào `shell.js`** | Menu/fab trang policy không render nhưng KHÔNG có JS error (bị `.catch` nuốt). Đã xảy ra với `locationsHTML` |
+| **`url()` trong CSS không dùng `<base>`** | `style="--cover:url(assets/...)"` resolve theo `/assets/css/` → `/assets/css/assets/...` 404. Phải dùng `/assets/...` (hàm `absAssetUrl`) |
+| **Khai `aspect-ratio` ở 2 nơi** | `.card > a` và `.card-media` cùng set → cái sau ghi đè, khung luôn 1/1 dù `--ratio:0.75`. Một nguồn sự thật duy nhất |
+| **`clamp(var(--x))` trong CSS** | Chrome không tính được → trả giá trị mặc định. Clamp trong JS rồi ghi biến |
 | **`rm -rf docs` khi test** | **Xoá 1.246 ảnh crawl** (output duy nhất, không sinh lại được) → production 404 toàn bộ ảnh. Đã xảy ra ở PR #26 |
 
 ---

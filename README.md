@@ -21,7 +21,7 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.880 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.922 dòng)
 │   ├── js/router.js          Router client (259 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
 │   └── templates/            layout.mjs (HEADER/FOOTER) + 2 khuôn prerender
@@ -127,9 +127,9 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 
 | Script | Dòng | Việc |
 |---|---|---|
-| `scripts/build.mjs` | 344 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
+| `scripts/build.mjs` | 379 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
 | `scripts/prerender.mjs` | 556 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 2.102 dòng | **753 assertion** — gate bắt buộc. |
+| `scripts/check.mjs` | 2.154 dòng | **764 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 753 assertion
+node scripts/check.mjs              # 6. gate 764 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -552,6 +552,56 @@ Co giãn **liên tục**, không nhảy bậc.
 (không prerender → Google thấy 0 sản phẩm) và chỉ 1 kích thước ảnh. Dreamland
 đã tốt hơn ở cả hai.
 
+### 3.7i Ảnh chữ nhật: `contain` + nền mờ + lưu kích thước
+
+Đo 1.246 ảnh gốc: **1.082 vuông (86,8%)**, **96 ngang (7,7%)**, **68 dọc
+(5,5%)**. Với khung vuông + `object-fit: cover`:
+
+| Loại ảnh | `cover` cắt |
+|---|---|
+| Ngang 3:2 (w/h 1.5) | **33%** mỗi bên |
+| Ngang rộng (1.63) | **39%** mỗi bên |
+| Dọc 2:3 (0.67) | **33%** trên + dưới |
+
+Nếu ảnh chụp cả bộ chăn ga, phần bị cắt có thể là **chính sản phẩm**.
+
+**Sửa (2 lớp):**
+
+1. **`object-fit: contain`** cho `.card img` và `.gallery .main-img` — giữ
+   100% ảnh. Khung **vẫn vuông cố định** để lưới đều (đã thử cho khung co
+   theo tỉ lệ thật: lưới **so le**, thẻ ảnh dọc 369px cạnh thẻ vuông 277px).
+2. **Nền mờ** (`.card-media::before` / `.main-wrap::before`): ảnh đã có phía
+   sau, `filter: blur(16px)`, `opacity: .35` — lấp 2 dải trống, kỹ thuật
+   Apple/Spotify dùng. Dùng biến thể `-600` (31 KB) chứ không tải thêm ảnh gốc.
+
+**Lưu kích thước ảnh (nền tảng cho tương lai):**
+
+`products.json` có `media[].width/height = null` (scraper không đo), nhưng
+**`image-manifest.json` CÓ** (images.mjs chạy `ffprobe`). `build.mjs` join
+2 nguồn:
+
+```js
+const imageManifest = JSON.parse(readFileSync(.../image-manifest.json)).images;
+function mediaSize(m) {
+  const hit = m && m.src ? imageManifest[m.src] : null;
+  return { w: Number(m.width) || Number(hit.width) || 0, ... };
+}
+```
+
+`catalog.json` giờ có `cover.{w, h, ratio, wide, tall}` — **490/516 SP**
+(26 SP không có ảnh). Client dùng được cho: chọn layout (ảnh ngang rộng →
+2 cột), chặn layout shift, thống kê ảnh lệch chuẩn.
+
+**3 bug đã gặp ở phần này (đã ghi vào AGENTS §11):**
+
+1. `url()` trong CSS **không** resolve theo `<base href="/">` — resolve theo
+   `/assets/css/` → `/assets/css/assets/img/...` **404**. Phải dùng đường dẫn
+   tuyệt đối `/assets/...` (hàm `absAssetUrl`).
+2. Khai `aspect-ratio` ở **2 nơi** (`.card > a` và `.card-media`) → cái sau
+   ghi đè, khung luôn `1/1` dù `--ratio: 0.75`.
+3. `clamp(var(--x))` trong CSS — Chrome **không tính được**, trả mặc định.
+   Clamp trong JS rồi ghi biến.
+
 ### 3.8 Giao diện
 
 - **Mobile-first**, CSS thuần 765 dòng, không framework.
@@ -573,7 +623,7 @@ Co giãn **liên tục**, không nhảy bậc.
 
 ---
 
-## 4. Gate `check.mjs` — 753 assertion
+## 4. Gate `check.mjs` — 764 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

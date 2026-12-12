@@ -297,6 +297,59 @@ check(
 );
 check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && routerJs.includes("mouseover"));
 
+/* ---------- Ảnh chữ nhật: contain + nền mờ + lưu w/h ---------- */
+{
+  const css2 = readFileSync(join(SRC, "assets/css/style.css"), "utf8");
+  /* `cover` cắt 26–39% với 13,2% ảnh chữ nhật (96 ngang + 68 dọc đo trên
+     1.246 ảnh). `contain` giữ 100%. */
+  check(
+    "ảnh: .card img dùng object-fit contain (không cắt ảnh chữ nhật)",
+    /\.card img \{[\s\S]{0,300}object-fit: contain/.test(css2)
+  );
+  check(
+    "ảnh: .gallery .main-img dùng contain",
+    /\.gallery \.main-img \{[\s\S]{0,300}object-fit: contain/.test(css2)
+  );
+  /* Khung ảnh thẻ vẫn VUÔNG CỐ ĐỊNH — lưới đều (đã thử cho khung co theo
+     tỉ lệ thật: lưới so le, thẻ ảnh dọc 369px cạnh thẻ vuông 277px). */
+  check(
+    "ảnh: .card > a giữ khung vuông (padding-top: 100%)",
+    /\.card > a \{[\s\S]{0,600}padding-top: 100%/.test(css2)
+  );
+  /* Nền mờ lấp 2 bên khi ảnh `contain` thừa chỗ. */
+  check("ảnh: có nền mờ .card-media::before", /\.card-media::before \{[\s\S]{0,300}background: var\(--cover/.test(css2));
+  check("ảnh: có nền mờ .main-wrap::before", /\.main-wrap::before \{[\s\S]{0,300}background: var\(--main-cover/.test(css2));
+  /* URL trong url() PHẢI tuyệt đối — CSS resolve theo /assets/css/ nên
+     đường dẫn tương đối thành /assets/css/assets/img/... (404, đã gặp). */
+  check(
+    "ảnh: absAssetUrl() trả đường dẫn tuyệt đối (CSS url không dùng <base>)",
+    /function absAssetUrl/.test(appJs) && /return "\/" \+ s\.replace/.test(appJs)
+  );
+  /* catalog phải có w/h/ratio — trước đây cố ý bỏ nên client không biết
+     ảnh nào chữ nhật. */
+  const cat2 = JSON.parse(readFileSync(join(DOCS, "data/catalog.json"), "utf8"));
+  const withDim = cat2.filter((x) => x.cover && x.cover.w > 0).length;
+  check(
+    "ảnh: catalog có w/h cho ≥95% ảnh (join từ image-manifest)",
+    withDim >= Math.floor(cat2.length * 0.95),
+    withDim + "/" + cat2.length
+  );
+  check(
+    "ảnh: catalog có cờ wide/tall để client biết ảnh chữ nhật",
+    cat2.some((x) => x.cover && x.cover.wide) && cat2.some((x) => x.cover && x.cover.tall)
+  );
+  check(
+    "ảnh: catalog có ratio đúng (0.5–2.0)",
+    cat2.every((x) => !x.cover || !x.cover.w || (x.cover.ratio > 0.5 && x.cover.ratio < 2))
+  );
+  /* build.mjs phải đọc image-manifest — products.json có width/height null. */
+  const buildJs3 = readFileSync(join(root, "scripts/build.mjs"), "utf8");
+  check(
+    "ảnh: build.mjs join kích thước từ image-manifest.json",
+    /imageManifest/.test(buildJs3) && /function mediaSize/.test(buildJs3)
+  );
+}
+
 /* ---------- Accessibility + typography (học từ diepxuan.com) ---------- */
 {
   const htmlFiles = files.filter((x) => x.endsWith(".html"));
@@ -1675,11 +1728,10 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
       );
       /* 8 thẻ trong HTML tĩnh phải là LINK THẬT tới /san-pham/ — Google cần
          internal link để khám phá 516 trang sản phẩm. */
-      check(
-        "trang chủ: 8 thẻ tĩnh là link thật tới /san-pham/",
-        (idxOut.match(/<article class="card">\s*<a href="[^"]*san-pham\//g) || []).length === 8,
-        "link=" + (idxOut.match(/<article class="card">\s*<a href="[^"]*san-pham\//g) || []).length
-      );
+      /* Thẻ nay có class "card-media" trên <a> (để gắn nền mờ --cover),
+         nên regex phải chấp nhận cả có/không class. */
+      const cardLinks = (idxOut.match(/<article class="card">\s*<a[^>]*href="[^"]*san-pham\//g) || []).length;
+      check("trang chủ: 8 thẻ tĩnh là link thật tới /san-pham/", cardLinks === 8, "link=" + cardLinks);
       /* 8 thẻ tĩnh KHÔNG trùng. */
       const idxHrefs = [...idxOut.matchAll(/<article class="card">\s*<a href="([^"]+)"/g)].map((m) => m[1]);
       check("trang chủ: 8 thẻ tĩnh không trùng", new Set(idxHrefs).size === idxHrefs.length);

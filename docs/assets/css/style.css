@@ -412,14 +412,15 @@ main { padding: 8px 0 40px; }
   display: block;
   text-decoration: none;
   color: inherit;
-  /* Khung ảnh vuông ép bằng padding-top (tỉ lệ theo chiều rộng) thay vì
-     chỉ trông chờ aspect-ratio: trình duyệt cũ / WebView cũ trong app
-     Zalo, Facebook không hiểu aspect-ratio sẽ để ảnh cao theo tỉ lệ gốc
-     (ảnh DreamLand dọc ~2:3). padding-top: 100% cho khung vuông ở mọi
-     trình duyệt; aspect-ratio giữ lại cho trình duyệt mới. Kỹ thuật này
-     giống gói Everon (khung .card > a + ảnh absolute), để 2 site nhất
-     quán. Trước đây chỉ có height: auto + aspect-ratio: 1 thì máy mới
-     vuông, máy cũ vẫn dọc. */
+  /* Khung ảnh VUÔNG CỐ ĐỊNH cho mọi thẻ.
+     Đã thử cho khung co theo tỉ lệ thật (`--ratio`) — ảnh không bị cắt
+     nhưng lưới SO LE: thẻ ảnh dọc cao 369px cạnh thẻ vuông 277px, hàng
+     không đều. Với catalog sản phẩm, lưới đều quan trọng hơn (Shopee/Tiki/
+     Amazon đều dùng khung đều).
+     CÁCH ĐÚNG: khung vuông cố định + `object-fit: contain` (ảnh KHÔNG bị
+     cắt) + nền mờ cùng ảnh lấp 2 bên (xem `.card-media::before`).
+     `padding-top: 100%` giữ nguyên cho trình duyệt cũ / WebView Zalo cũ
+     không hiểu `aspect-ratio`. */
   position: relative;
   aspect-ratio: 1 / 1;
   padding-top: 100%;
@@ -427,16 +428,61 @@ main { padding: 8px 0 40px; }
 }
 /* Ảnh thẻ lấp đầy khung vuông: absolute + inset 0 nên không còn phụ
    thuộc height="600" trong app.js hay aspect-ratio của trình duyệt. */
+/* Ảnh thẻ: GIỮ NGUYÊN 100% ảnh, không cắt.
+   VÌ SAO ĐỔI TỪ `cover` SANG `contain`: đo 1.246 ảnh — 1.082 vuông (86,8%),
+   96 ngang 1.35-1.63 (7,7%), 68 dọc 0.67 (5,5%). Với khung vuông:
+     - ảnh ngang 3:2  → `cover` cắt 33% mỗi BÊN
+     - ảnh ngang 1.63 → cắt 39% mỗi bên
+     - ảnh dọc 2:3    → cắt 33% TRÊN + DƯỚI
+   Nếu ảnh chụp cả bộ chăn ga, phần bị cắt có thể là chính sản phẩm.
+   Nay `contain` giữ 100%; nền do `.card-media` lo (ảnh mờ cùng ảnh). */
 .card img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   aspect-ratio: 1 / 1;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
-  background: #eee;
+  background: transparent;
 }
+/* Khung ảnh thẻ. Ảnh mờ phía sau (cùng ảnh, blur) để ảnh `contain` không
+   trông trống khi thừa 2 bên. `--cover` do cardHTML() set, KHÔNG tải thêm
+   request — trình duyệt dùng lại ảnh đã cache. */
+/* Khung ảnh thẻ lấy tỉ lệ THẬT của ảnh (`--ratio` do cardHTML set):
+   ảnh vuông → khung vuông; ảnh ngang 1.5 → khung 1.5 (thấp hơn); ảnh dọc
+   0.67 → khung 0.67 (cao hơn). Nhờ vậy `contain` không để lại dải trống
+   lớn và mỗi thẻ có hình dạng tự nhiên như ảnh.
+   Giới hạn 0.75–1.6 để ảnh quá dài/ngang không phá lưới (card 1 cột). */
+.card-media {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  /* Tỉ lệ THẬT của ảnh, giới hạn 0.75–1.6 để ảnh quá dài/ngang không phá
+     lưới (thẻ 1 cột). Mặc định 1 (vuông) cho 26 SP không có ảnh.
+     TRƯỚC ĐÂY khai 2 rule (var + clamp) → rule sau ghi đè rule trước, kết
+     quả luôn 1/1. Nay 1 rule duy nhất. */
+  /* KHÔNG dùng clamp() với var() — Chrome không tính được (trả 1/1).
+     Dùng trực tiếp var() và giới hạn ngay khi SET biến trong JS
+     (cardHTML clamp 0.75–1.6 trước khi ghi --ratio). */
+  aspect-ratio: var(--ratio, 1);
+}
+.card-media::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--cover, none) center / cover no-repeat;
+  filter: blur(16px) saturate(1.15);
+  opacity: .35;
+  /* Không cho pseudo-element ăn click — link vẫn hoạt động bình thường. */
+  pointer-events: none;
+}
+/* Ảnh thẻ phải nằm TRÊN nền mờ. */
+.card img { z-index: 1; }
+/* Nền trung tính khi SP không có ảnh (26 SP) — để pseudo-element không lộ
+   ra khung trống. */
+.card-media:not([style])::before { display: none; }
+.card-media:not([style]) { background: #f1eee8; }
 .card img.oos-img { filter: grayscale(.45); opacity: .85; }
 .badge {
   position: absolute;
@@ -521,15 +567,34 @@ main { padding: 8px 0 40px; }
 .gal-prev { left: 10px; }
 .gal-next { right: 10px; }
 .gal-count { position: absolute; right: 10px; bottom: 10px; background: rgba(16,35,58,.78); color: #fff; font-size: 13px; padding: 3px 10px; border-radius: 20px; }
+/* Ảnh CHÍNH trang chi tiết — cùng lý do với ảnh thẻ: `cover` cắt 26–39%
+   với 13,2% ảnh chữ nhật. Nay giữ 100% ảnh (contain) + nền mờ cùng ảnh.
+   Trang chi tiết là nơi khách CẦN thấy đủ sản phẩm nhất (để quyết định
+   mua), nên cắt ảnh ở đây tệ hơn cả ở thẻ.
+   `.main-wrap` đã có `position: relative` (chứa nút ‹ ›) nên dùng được
+   pseudo-element. */
 .gallery .main-img {
   width: 100%;
   height: auto;
   aspect-ratio: 1;
-  object-fit: cover;
+  object-fit: contain;
   border-radius: 8px;
   display: block;
-  background: #eee;
+  background: transparent;
+  z-index: 1;
 }
+.gallery .main-wrap::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--main-cover, none) center / cover no-repeat;
+  filter: blur(18px) saturate(1.15);
+  opacity: .3;
+  border-radius: 8px;
+  pointer-events: none;
+}
+.gallery .main-wrap:not([style])::before { display: none; }
+.gallery .main-wrap:not([style]) { background: #f1eee8; }
 .thumbs { display: flex; gap: 8px; margin-top: 10px; flex-wrap: nowrap; overflow-x: auto; scroll-behavior: smooth; padding-bottom: 4px; }
 .thumbs button {
   border: 2px solid transparent;
