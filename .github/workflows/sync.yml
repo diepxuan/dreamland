@@ -100,6 +100,20 @@ jobs:
       - name: Tải + chuyển ảnh sang WebP
         run: node scripts/sync/images.mjs
 
+      # Sinh 3 biến thể kích thước cho MỌI ảnh (-600 thẻ, -800 ảnh chính,
+      # -88 thumb gallery). Phải chạy SAU images.mjs (cần ảnh gốc trên đĩa)
+      # và TRƯỚC check.mjs (gate đòi đủ biến thể).
+      #
+      # VÌ SAO BẮT BUỘC: trước đây bước này KHÔNG có trong sync.yml, phải
+      # chạy tay. Sync thêm ảnh mới → ảnh đó không có biến thể → check.mjs
+      # đỏ → PR sync không merge được, phải chạy thumbs.mjs thủ công rồi
+      # force-push. Đo 12/2026: 142/632 ảnh thiếu biến thể vì lý do này.
+      #
+      # Lưu ý: thumbs.mjs cắt từ ảnh ĐÃ CÓ, không tải mạng — nhưng vẫn cần
+      # ffmpeg (workflow đã cài ở bước "Đảm bảo ffmpeg" phía trên).
+      - name: Sinh biến thể ảnh 600/800/88px
+        run: node scripts/thumbs.mjs
+
       - name: Validate + safety gate
         run: node scripts/sync/validate.mjs src/data/products.json --manifest src/data/image-manifest.json --prev /tmp/products-prev.json
 
@@ -116,11 +130,11 @@ jobs:
       - name: Prerender HTML tĩnh (/san-pham/<id>/, /danh-muc/<id>/)
         run: node scripts/prerender.mjs
 
-      # Gate 721 assertion — trước đây sync KHÔNG chạy bước này nên PR do bot
+      # Gate 768 assertion — trước đây sync KHÔNG chạy bước này nên PR do bot
       # tạo không đi qua gate (chỉ dựa vào check.yml bắt qua pull_request).
       # Thêm tại đây để sync tự chặn trước khi mở PR, không phụ thuộc workflow
       # khác còn trigger hay không.
-      - name: Verification gate (721 assertion)
+      - name: Verification gate (768 assertion)
         run: node scripts/check.mjs
 
       - name: Diff vs trước đó

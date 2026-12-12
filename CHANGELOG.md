@@ -7,6 +7,77 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #42 — Ảnh chữ nhật không bị cắt + lưu kích thước ảnh
+
+Anh báo: "ảnh catalog là chữ nhật, hình vuông hiện tại làm mất ảnh 2 đầu".
+
+**Đo 1.246 ảnh gốc:**
+- 1.082 vuông (86,8%) — không bị cắt
+- **96 ngang** (7,7%) — `cover` cắt **33–39%** mỗi bên
+- **68 dọc** (5,5%) — cắt **33%** trên+dưới
+
+Nếu ảnh chụp cả bộ chăn ga, phần bị cắt có thể là **chính sản phẩm**.
+
+**Sửa 2 lớp:**
+
+1. **`object-fit: contain`** cho `.card img` + `.gallery .main-img` — giữ 100%
+   ảnh. Khung **vẫn vuông cố định** để lưới đều (đã thử khung co theo tỉ lệ
+   thật: lưới **so le**, thẻ ảnh dọc 369px cạnh thẻ vuông 277px → xấu hơn).
+2. **Nền mờ** (`::before` với `blur(16px)`, `opacity .35`) lấp 2 dải trống.
+   Dùng biến thể `-600`/`-800` chứ không tải thêm ảnh gốc.
+
+**Lưu kích thước ảnh (việc 2 anh yêu cầu):**
+
+`products.json` có `media[].width/height = null` nhưng **`image-manifest.json`
+CÓ** (images.mjs chạy `ffprobe`). `build.mjs` join 2 nguồn → `catalog.json`
+giờ có `cover.{w,h,ratio,wide,tall}` cho **490/516 SP**.
+
+Dùng được cho: chọn layout (ảnh ngang rộng → 2 cột), chặn layout shift, thống
+kê ảnh lệch chuẩn.
+
+**3 bug đã gặp (ghi vào AGENTS §11):**
+
+1. **`url()` trong CSS KHÔNG resolve theo `<base href="/">`** — nó resolve
+   theo `/assets/css/` → `/assets/css/assets/img/...` **404**. Đo thật:
+   `beforeBg = "http://.../assets/css/assets/img/products/..."`. Phải dùng
+   đường dẫn tuyệt đối `/assets/...` (hàm `absAssetUrl`).
+2. **Khai `aspect-ratio` ở 2 nơi** (`.card > a` và `.card-media`) → cái sau
+   ghi đè, khung luôn `1/1` dù `--ratio: 0.75`.
+3. **`clamp(var(--x))` trong CSS** — Chrome không tính được, trả giá trị mặc
+   định. Phải clamp trong JS rồi ghi biến.
+
+**Gate (+15 assertion, 753 → 768):** `contain` ở cả 2 chỗ, khung thẻ vẫn
+vuông, có nền mờ ở 2 chỗ, `absAssetUrl` trả đường dẫn tuyệt đối, catalog có
+w/h cho ≥95% ảnh, có cờ wide/tall, ratio trong 0.5–2.0, build join manifest.
+
+**Test ngược:** quay lại `cover` → FAIL · bỏ join manifest → FAIL
+("catalog có w/h: 0/516").
+
+**Việc 3 — `thumbs.mjs` vào `sync.yml`:**
+
+Anh chỉ ra em diễn đạt sai: `thumbs.mjs` **THÊM** biến thể, không bớt —
+càng nhiều càng tốt. Vấn đề thật là sync **không tự sinh** biến thể.
+
+`sync.yml` nay chạy 3 bước theo thứ tự bắt buộc:
+
+```
+images.mjs (tải + WebP) → thumbs.mjs (cắt -600/-800/-88) → check.mjs (gate)
+```
+
+Sai thứ tự thì `thumbs` chạy trên danh sách ảnh cũ, ảnh mới vẫn thiếu biến
+thể. Assertion kiểm cả **thứ tự**, không chỉ sự tồn tại.
+
+**Việc 4 — KHÔNG làm (anh đúng):**
+
+Ảnh đã là WebP (4.228 file, 0 file khác). 72 ảnh >200 KB vì nội dung phức
+tạp, q70 không nén thêm được mà không mất chất lượng. **Và trang không tải
+ảnh đó** — nó tải `-600` (31 KB). Ảnh gốc chỉ tải khi bấm xem lớn. Cảnh báo
+ảnh nặng là không cần thiết.
+
+**Chromium:** ảnh dọc 600×834 hiển thị đầy đủ trong khung 277×277 với nền mờ
+2 bên · lưới đều · 0 request 404 · 0 JS error.
+
+
 ### #41 — Accessibility + typography, học từ diepxuan.com
 
 Anh yêu cầu review `diepxuan.com` và áp style. Em đọc site công ty mẹ
