@@ -21,7 +21,7 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.871 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.880 dòng)
 │   ├── js/router.js          Router client (259 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
 │   └── templates/            layout.mjs (HEADER/FOOTER) + 2 khuôn prerender
@@ -127,9 +127,9 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 
 | Script | Dòng | Việc |
 |---|---|---|
-| `scripts/build.mjs` | 332 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
-| `scripts/prerender.mjs` | 549 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 2.053 dòng | **725 assertion** — gate bắt buộc. |
+| `scripts/build.mjs` | 344 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
+| `scripts/prerender.mjs` | 556 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
+| `scripts/check.mjs` | 2.102 dòng | **753 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 725 assertion
+node scripts/check.mjs              # 6. gate 753 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -509,6 +509,49 @@ fallback về tải trang bình thường — đúng, vì policy là HTML tĩnh.
 `bindSite` throw, **menu không render** nhưng **không có JS error** (bị catch
 nuốt). Chỉ phát hiện khi chạy Chromium và thấy `navGroups: 0`.
 
+### 3.7h Accessibility + typography (học từ diepxuan.com)
+
+Sau khi review `www.diepxuan.com` (site công ty mẹ) — 3 cải tiến được áp:
+
+**1. Skip link** — phần tử đầu tiên trong `<body>`:
+
+```html
+<body data-page="home"><a class="skip-link" href="#main">Bỏ qua điều hướng</a>
+```
+
+Người dùng bàn phím / trình đọc màn hình **không phải Tab qua ~20 link menu**
+ở mỗi trang. Trước đây phải Tab 20 lần mới tới nội dung.
+
+- Dùng `left: -9999px` (**KHÔNG** `display:none` / `visibility:hidden` — hai
+  thuộc tính đó làm phần tử **không focus được**, skip link vô dụng).
+- Thêm `id="main"` cho `<main>` (trước đây không có id → `href="#main"` không tới).
+- Sinh trong `applyIncludes()` của **cả** `build.mjs` và `prerender.mjs` —
+  1 chỗ, áp cho 10 trang + 646 trang prerender.
+
+**2. `aria-current="page"`** trong `setNavActive()`:
+
+Trước đây chỉ thêm class `.active` → **chỉ người nhìn thấy màu mới biết đang
+ở đâu**. Nay set `aria-current="page"` để screen reader đọc "trang hiện tại".
+Sửa ở **cả** `app.js` và `shell.js`.
+
+**3. `clamp()` cho heading** — bỏ media query override:
+
+| Selector | Trước (3 rule) | Sau (1 rule) |
+|---|---|---|
+| `.hero h1` | 25px / 30px / 38px ở 3 nơi | `clamp(25px, 4.8vw, 38px)` |
+| `.section h2` | 23px cố định | `clamp(20px, 3.4vw, 26px)` |
+| `.page-title` | 22px / 26px | `clamp(22px, 3.6vw, 28px)` |
+| `.detail-info h1` | 21px / 25px | `clamp(21px, 3.2vw, 27px)` |
+
+Đo bằng Chromium: 320px → 25px · 600px → 28,8px · 720px → 34,6px · 900px+ → 38px.
+Co giãn **liên tục**, không nhảy bậc.
+
+**4. `-webkit-text-size-adjust: 100%`** — iOS không phóng chữ khi xoay ngang.
+
+**Không học từ diepxuan:** trang chủ họ dùng `<div data-featured-grid>` **rỗng**
+(không prerender → Google thấy 0 sản phẩm) và chỉ 1 kích thước ảnh. Dreamland
+đã tốt hơn ở cả hai.
+
 ### 3.8 Giao diện
 
 - **Mobile-first**, CSS thuần 765 dòng, không framework.
@@ -530,7 +573,7 @@ nuốt). Chỉ phát hiện khi chạy Chromium và thấy `navGroups: 0`.
 
 ---
 
-## 4. Gate `check.mjs` — 725 assertion
+## 4. Gate `check.mjs` — 753 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

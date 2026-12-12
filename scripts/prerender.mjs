@@ -64,11 +64,18 @@ function versionAssets(html) {
    src/, phải tự chạy include (nếu không 645 trang mất header/footer).
    Sự cố thật khi chuyển template ra khỏi docs/: 644 trang thiếu header. */
 const layout = await import("file://" + join(SRC, "templates", "layout.mjs").replace(/\\/g, "/"));
+/* Skip link + id cho <main> — PHẢI GIỐNG build.mjs, nếu không 646 trang
+   prerender thiếu skip link (a11y không nhất quán giữa các trang).
+   Người dùng bàn phím phải Tab qua ~20 link menu trước khi tới nội dung. */
+const SKIP_LINK = '<a class="skip-link" href="#main">Bỏ qua điều hướng</a>';
 function applyIncludes(html) {
-  return html
+  let out = html
     .replace(/<!--\s*@include header\s*-->/g, layout.HEADER)
     .replace(/<!--\s*@include footer404\s*-->/g, layout.FOOTER_404)
     .replace(/<!--\s*@include footer\s*-->/g, layout.FOOTER);
+  out = out.replace(/(<body[^>]*>)/, "$1" + SKIP_LINK);
+  out = out.replace(/<main(?![^>]*\bid=)([^>]*)>/, '<main id="main"$1>');
+  return out;
 }
 const TEMPLATE_DETAIL = versionAssets(applyIncludes(readFileSync(join(SRC, "templates/page-detail.html"), "utf8")));
 const TEMPLATE_CATEGORY = versionAssets(applyIncludes(readFileSync(join(SRC, "templates/page-category.html"), "utf8")));

@@ -23,7 +23,42 @@
   --radius: 12px;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html {
+  scroll-behavior: smooth;
+  /* iOS phóng to chữ khi xoay ngang (landscape) — tắt để layout ổn định.
+     Tham khảo diepxuan.com. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* ---------- Skip link (accessibility) ----------
+   Ẩn khỏi mắt thường nhưng vẫn focus được bằng Tab. Khi focus thì hiện ở
+   góc trên trái. Người dùng bàn phím / trình đọc màn hình dùng nó để nhảy
+   thẳng vào #main thay vì Tab qua ~20 link menu mỗi trang.
+   Dùng `left: -9999px` (không phải display:none / visibility:hidden) vì
+   những thuộc tính đó làm phần tử KHÔNG focus được. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 200;
+  background: var(--navy);
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 0 0 8px 0;
+  font-weight: 700;
+  text-decoration: none;
+}
+.skip-link:focus {
+  left: 0;
+  outline: 3px solid var(--rust-light);
+  outline-offset: -3px;
+}
+/* Mục menu đang xem: aria-current là tín hiệu cho screen reader (setNavActive
+   trong app.js/shell.js). Rule này chỉ để đồng bộ với .active cho chắc —
+   .active vẫn là thứ đổi giao diện. */
+.main-nav [aria-current="page"] { color: var(--brand); }
+.site-header .brand, .nav-drop-link { outline-offset: 2px; }
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -285,7 +320,11 @@ body.fab-hidden .contact-fab { display: none; }
 
 /* ---------- Hero ---------- */
 .hero { background: var(--navy); color: #fff; padding: 34px 0 40px; }
-.hero h1 { margin: 0 0 8px; font-size: 30px; line-height: 1.25; }
+/* clamp(min, ưu tiên, max): tự co giãn theo viewport, không cần media query.
+   Trước đây: 25px (<=480) / 30px (base) / 38px (>=720) — 3 rule ở 3 nơi.
+   Nay 1 rule: 25px ở 320px → 38px ở 720px+.
+   Tham khảo diepxuan.com: `font-size: clamp(28px, 5vw, 44px)`. */
+.hero h1 { margin: 0 0 8px; font-size: clamp(25px, 4.8vw, 38px); line-height: 1.25; }
 .hero p { margin: 6px 0; color: #cdd8e4; max-width: 640px; }
 .hero .cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .hero-stats { display: flex; flex-wrap: wrap; gap: 22px; margin-top: 24px; }
@@ -296,7 +335,7 @@ body.fab-hidden .contact-fab { display: none; }
 /* ---------- Sections ---------- */
 main { padding: 8px 0 40px; }
 .section { padding: 26px 0 6px; }
-.section h2 { margin: 0 0 4px; font-size: 23px; }
+.section h2 { margin: 0 0 4px; font-size: clamp(20px, 3.4vw, 26px); }
 .section .lead { margin: 0 0 16px; color: var(--muted); }
 .section-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
 .section-head .more { margin-left: auto; font-weight: 700; font-size: 14.5px; }
@@ -456,7 +495,7 @@ main { padding: 8px 0 40px; }
 }
 .breadcrumb { font-size: 14px; color: var(--muted); margin: 18px 0 0; }
 .breadcrumb a { text-decoration: none; }
-.page-title { margin: 6px 0 4px; font-size: 26px; }
+.page-title { margin: 6px 0 4px; font-size: clamp(22px, 3.6vw, 28px); }
 /* Chip danh mục con trên trang danh mục gốc. */
 .subcat-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .chip {
@@ -517,7 +556,7 @@ main { padding: 8px 0 40px; }
 .lb-prev { left: 14px; }
 .lb-next { right: 14px; }
 .lb-count { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,.92); color: var(--navy); padding: 3px 12px; border-radius: 20px; font-size: 14px; }
-.detail-info h1 { margin: 0 0 4px; font-size: 25px; }
+.detail-info h1 { margin: 0 0 4px; font-size: clamp(21px, 3.2vw, 27px); }
 .detail-price { font-size: 28px; font-weight: 800; color: var(--red); margin: 10px 0 2px; }
 .variant-box { margin: 14px 0; }
 .variant-box h3 { margin: 0 0 8px; font-size: 15px; }
@@ -617,7 +656,6 @@ main { padding: 8px 0 40px; }
 
 /* ---------- Desktop ---------- */
 @media (min-width: 720px) {
-  .hero h1 { font-size: 38px; }
   .cat-grid { grid-template-columns: repeat(3, 1fr); }
   .why-grid { grid-template-columns: repeat(3, 1fr); }
   .loc-grid { grid-template-columns: 1fr 1fr; }
@@ -757,7 +795,6 @@ main { padding: 8px 0 40px; }
 /* ---------- Mobile nhỏ ---------- */
 @media (max-width: 480px) {
   .hero { padding: 26px 0 30px; }
-  .hero h1 { font-size: 25px; }
   .hero-stats b { font-size: 20px; }
   /* Giữ 2 cột tới máy 360px: minmax 160px rớt xuống 1 cột ở 360px
      (328px < 160*2+12), 150px thì vẫn đủ 2 cột (312px). */
@@ -766,8 +803,6 @@ main { padding: 8px 0 40px; }
   .card-body h3 { font-size: 15.5px; }
   .price { font-size: 17px; }
   .detail-price { font-size: 24px; }
-  .detail-info h1 { font-size: 21px; }
-  .page-title { font-size: 22px; }
   .thumbs button { width: 58px; height: 58px; }
   .gal-nav { width: 34px; height: 34px; font-size: 20px; }
   .lb-nav { width: 38px; height: 38px; font-size: 22px; }
