@@ -114,8 +114,9 @@ phải chạy lại `prerender.mjs`, không chỉ `build.mjs`.
 
 Thứ tự bắt buộc: `build.mjs` → `prerender.mjs` → `check.mjs`.
 
-Sau khi sync ảnh mới, chạy thêm `node scripts/thumbs.mjs` để sinh ảnh bìa
-600px (gate `check.mjs` đỏ nếu thiếu).
+`sync.yml` TỰ chạy `thumbs.mjs` (sinh -600/-800/-88) sau `images.mjs`. Chỉ
+cần chạy tay khi thêm ảnh ngoài luồng sync: `node scripts/thumbs.mjs`
+(gate `check.mjs` đỏ nếu thiếu biến thể).
 
 ---
 
@@ -124,7 +125,7 @@ Sau khi sync ảnh mới, chạy thêm `node scripts/thumbs.mjs` để sinh ản
 ```bash
 node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
 node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
-node scripts/check.mjs              # 764 PASS, 0 FAIL
+node scripts/check.mjs              # 768 PASS, 0 FAIL
 ```
 
 Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy
@@ -265,6 +266,7 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 | **`url()` trong CSS không dùng `<base>`** | `style="--cover:url(assets/...)"` resolve theo `/assets/css/` → `/assets/css/assets/...` 404. Phải dùng `/assets/...` (hàm `absAssetUrl`) |
 | **Khai `aspect-ratio` ở 2 nơi** | `.card > a` và `.card-media` cùng set → cái sau ghi đè, khung luôn 1/1 dù `--ratio:0.75`. Một nguồn sự thật duy nhất |
 | **`clamp(var(--x))` trong CSS** | Chrome không tính được → trả giá trị mặc định. Clamp trong JS rồi ghi biến |
+| **Quên chạy `thumbs.mjs` sau khi thêm ảnh** | Ảnh không có -600/-800/-88 → `check.mjs` đỏ → PR sync không merge được. Đo 12/2026: 142/632 ảnh thiếu. Nay `sync.yml` tự chạy, assertion chặn thứ tự images → thumbs → check |
 | **`rm -rf docs` khi test** | **Xoá 1.246 ảnh crawl** (output duy nhất, không sinh lại được) → production 404 toàn bộ ảnh. Đã xảy ra ở PR #26 |
 
 ---

@@ -129,7 +129,7 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 |---|---|---|
 | `scripts/build.mjs` | 379 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
 | `scripts/prerender.mjs` | 556 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 2.154 dòng | **764 assertion** — gate bắt buộc. |
+| `scripts/check.mjs` | 2.173 dòng | **768 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +140,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 764 assertion
+node scripts/check.mjs              # 6. gate 768 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -592,6 +592,12 @@ function mediaSize(m) {
 (26 SP không có ảnh). Client dùng được cho: chọn layout (ảnh ngang rộng →
 2 cột), chặn layout shift, thống kê ảnh lệch chuẩn.
 
+**Biến thể ảnh giờ TỰ SINH trong CI:** `sync.yml` chạy
+`images.mjs` (tải + WebP) → **`thumbs.mjs`** (cắt -600/-800/-88) → `check.mjs`
+(gate đòi đủ biến thể). Trước đây bước `thumbs.mjs` **không có** trong
+workflow, phải chạy tay — sync thêm ảnh mới là PR đỏ vì thiếu biến thể
+(đo 12/2026: **142/632 ảnh** thiếu vì lý do này).
+
 **3 bug đã gặp ở phần này (đã ghi vào AGENTS §11):**
 
 1. `url()` trong CSS **không** resolve theo `<base href="/">` — resolve theo
@@ -623,7 +629,7 @@ function mediaSize(m) {
 
 ---
 
-## 4. Gate `check.mjs` — 764 assertion
+## 4. Gate `check.mjs` — 768 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

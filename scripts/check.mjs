@@ -1559,6 +1559,25 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
         "sync path: sync.yml có bước chạy check.mjs (PR bot không lọt gate)",
         /run:\s*node scripts\/check\.mjs/.test(syncYml)
       );
+      /* sync.yml PHẢI sinh biến thể ảnh. Trước đây bước này không có → sync
+         thêm ảnh mới thì ảnh đó không có -600/-800/-88 → check.mjs đỏ → PR
+         sync không merge được, phải chạy thumbs.mjs tay rồi force-push.
+         Đo 12/2026: 142/632 ảnh thiếu biến thể vì lý do này. */
+      check(
+        "sync path: sync.yml chạy thumbs.mjs (tự sinh biến thể 600/800/88)",
+        /run:\s*node scripts\/thumbs\.mjs/.test(syncYml)
+      );
+      /* THỨ TỰ bắt buộc: images.mjs (tải ảnh) → thumbs.mjs (cắt biến thể)
+         → check.mjs (gate đòi đủ biến thể). Sai thứ tự thì thumbs chạy
+         trên danh sách ảnh cũ, ảnh mới vẫn thiếu biến thể. */
+      const iImages = syncYml.indexOf("scripts/sync/images.mjs");
+      const iThumbs = syncYml.indexOf("scripts/thumbs.mjs");
+      const iCheck = syncYml.indexOf("scripts/check.mjs");
+      check(
+        "sync path: thứ tự images.mjs → thumbs.mjs → check.mjs",
+        iImages !== -1 && iThumbs > iImages && iCheck > iThumbs,
+        "images@" + iImages + " thumbs@" + iThumbs + " check@" + iCheck
+      );
     }
 
     /* ---------- ẢNH CRAWL phải tồn tại (sự cố thật đã xảy ra) ----------

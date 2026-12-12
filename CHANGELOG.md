@@ -46,12 +46,33 @@ kê ảnh lệch chuẩn.
 3. **`clamp(var(--x))` trong CSS** — Chrome không tính được, trả giá trị mặc
    định. Phải clamp trong JS rồi ghi biến.
 
-**Gate (+11 assertion, 753 → 764):** `contain` ở cả 2 chỗ, khung thẻ vẫn
+**Gate (+15 assertion, 753 → 768):** `contain` ở cả 2 chỗ, khung thẻ vẫn
 vuông, có nền mờ ở 2 chỗ, `absAssetUrl` trả đường dẫn tuyệt đối, catalog có
 w/h cho ≥95% ảnh, có cờ wide/tall, ratio trong 0.5–2.0, build join manifest.
 
 **Test ngược:** quay lại `cover` → FAIL · bỏ join manifest → FAIL
 ("catalog có w/h: 0/516").
+
+**Việc 3 — `thumbs.mjs` vào `sync.yml`:**
+
+Anh chỉ ra em diễn đạt sai: `thumbs.mjs` **THÊM** biến thể, không bớt —
+càng nhiều càng tốt. Vấn đề thật là sync **không tự sinh** biến thể.
+
+`sync.yml` nay chạy 3 bước theo thứ tự bắt buộc:
+
+```
+images.mjs (tải + WebP) → thumbs.mjs (cắt -600/-800/-88) → check.mjs (gate)
+```
+
+Sai thứ tự thì `thumbs` chạy trên danh sách ảnh cũ, ảnh mới vẫn thiếu biến
+thể. Assertion kiểm cả **thứ tự**, không chỉ sự tồn tại.
+
+**Việc 4 — KHÔNG làm (anh đúng):**
+
+Ảnh đã là WebP (4.228 file, 0 file khác). 72 ảnh >200 KB vì nội dung phức
+tạp, q70 không nén thêm được mà không mất chất lượng. **Và trang không tải
+ảnh đó** — nó tải `-600` (31 KB). Ảnh gốc chỉ tải khi bấm xem lớn. Cảnh báo
+ảnh nặng là không cần thiết.
 
 **Chromium:** ảnh dọc 600×834 hiển thị đầy đủ trong khung 277×277 với nền mờ
 2 bên · lưới đều · 0 request 404 · 0 JS error.
