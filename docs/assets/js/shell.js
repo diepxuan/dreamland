@@ -242,17 +242,26 @@
   /* Mục đang xem: trang chủ thì "Trang chủ" active, trang danh mục /
      chi tiết thì "Sản phẩm" active. Trang chủ giữ class active tĩnh
      trong HTML; 2 trang còn lại JS tự set. */
+  /* Đánh dấu mục menu đang xem. KHÔNG chỉ đổi màu CSS — phải set
+     aria-current="page" để screen reader đọc "trang hiện tại". Trước đây
+     chỉ thêm class .active: người dùng bàn phím / trình đọc màn hình không
+     biết mình đang ở đâu (chỉ người nhìn thấy màu mới biết).
+     Tham khảo cách diepxuan.com làm: `.dx-nav__link[aria-current="page"]`. */
   function setNavActive(page) {
     var home = document.querySelector('[data-nav="home"]');
     var prod = document.querySelector('[data-nav="products"]');
-    if (home && home.classList) {
-      if (page === "home") home.classList.add("active");
-      else home.classList.remove("active");
+    function mark(el, on) {
+      if (!el) return;
+      if (el.classList) {
+        if (on) el.classList.add("active");
+        else el.classList.remove("active");
+      }
+      /* aria-current chỉ có hoặc không có, không đặt "false". */
+      if (on) el.setAttribute("aria-current", "page");
+      else el.removeAttribute("aria-current");
     }
-    if (prod && prod.classList) {
-      if (page === "category" || page === "detail") prod.classList.add("active");
-      else prod.classList.remove("active");
-    }
+    mark(home, page === "home");
+    mark(prod, page === "category" || page === "detail");
   }
   /* Router gọi lại sau MỖI lần chuyển trang, nhưng header không nằm trong
      <main> nên không bị thay — gắn listener lại sẽ khiến chúng tích luỹ

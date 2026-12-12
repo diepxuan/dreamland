@@ -243,11 +243,23 @@ const VER = {
 const layout = await import(
   "file://" + join(SRC, "templates", "layout.mjs").replace(/\\/g, "/")
 );
+/* Skip link + id cho <main> — accessibility.
+   Người dùng bàn phím / trình đọc màn hình phải Tab qua ~20 link menu ở mỗi
+   trang trước khi tới nội dung. Skip link cho phép nhảy thẳng vào #main.
+   Làm Ở ĐÂY (1 chỗ) thay vì sửa 12 file HTML — cùng lý do với @include.
+   `<main>` chưa có id nên phải thêm cả id, nếu không href="#main" không tới.
+   Tham khảo diepxuan.com: `<a class="dx-skip-link" href="#main">`. */
+const SKIP_LINK = '<a class="skip-link" href="#main">Bỏ qua điều hướng</a>';
 function applyIncludes(html) {
-  return html
+  let out = html
     .replace(/<!--\s*@include header\s*-->/g, layout.HEADER)
     .replace(/<!--\s*@include footer404\s*-->/g, layout.FOOTER_404)
     .replace(/<!--\s*@include footer\s*-->/g, layout.FOOTER);
+  /* Skip link là phần tử ĐẦU TIÊN trong <body> (screen reader đọc đầu tiên). */
+  out = out.replace(/(<body[^>]*>)/, "$1" + SKIP_LINK);
+  /* <main> cần id để skip link nhảy tới. Chỉ thêm khi chưa có id. */
+  out = out.replace(/<main(?![^>]*\bid=)([^>]*)>/, '<main id="main"$1>');
+  return out;
 }
 
 /* Gắn ?v=<hash> vào mọi tham chiếu asset trong 1 file HTML.

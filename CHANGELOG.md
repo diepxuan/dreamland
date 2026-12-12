@@ -7,6 +7,45 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #41 — Accessibility + typography, học từ diepxuan.com
+
+Anh yêu cầu review `diepxuan.com` và áp style. Em đọc site công ty mẹ
+(450 dòng CSS, BEM prefix `dx-`) rồi chọn 3 cải tiến **thật sự có giá trị**:
+
+**1. Skip link** — `<a class="skip-link" href="#main">` là phần tử ĐẦU TIÊN
+trong `<body>`. Người dùng bàn phím không phải Tab qua ~20 link menu mỗi
+trang. Kèm `id="main"` cho `<main>` (trước đây không có id).
+
+**2. `aria-current="page"`** — trước đây menu chỉ đổi **màu CSS**, chỉ người
+nhìn thấy mới biết đang ở đâu. Nay screen reader đọc được "trang hiện tại".
+
+**3. `clamp()` cho 4 heading** — thay 4 media query override bằng 4 rule co
+giãn liên tục. Đo Chromium: 320px → 25px · 720px → 34,6px · 900px+ → 38px.
+
+**4. `-webkit-text-size-adjust: 100%`** — iOS không phóng chữ khi xoay ngang.
+
+**Bẫy đã tránh:** skip link **phải** dùng `left: -9999px`, KHÔNG dùng
+`display:none` / `visibility:hidden` — hai thuộc tính đó làm phần tử không
+focus được, skip link thành vô dụng. Đã có assertion kiểm đúng điều này.
+
+**Không học từ diepxuan:**
+- Trang chủ họ dùng `<div data-featured-grid>` RỖNG (không prerender →
+  Google thấy 0 sản phẩm). Dreamland đã sửa ở #39.
+- Chỉ 1 kích thước ảnh. Dreamland có 3 (#36).
+
+**Gate (+28 assertion, 725 → 753):** 10 file HTML có skip link ngay đầu
+`<body>`, `<main id="main">`, CSS dùng `left:-9999px` không `display:none`,
+`:focus` hiện ra, `setNavActive` set `aria-current` ở cả 2 file, có
+`-webkit-text-size-adjust`, 4 heading dùng `clamp()`, không còn override
+`font-size` trong media query.
+
+**Test ngược 3 hướng:** bỏ skip link → FAIL · bỏ `aria-current` → FAIL ·
+bỏ `clamp()` → FAIL.
+
+**Chromium:** Tab đầu → skip link focus · Enter → `#main` ·
+`aria-current` đổi đúng khi sang trang danh mục · 0 JS error.
+
+
 ### #42 — Tách `shell.js` cho 9 trang policy (payload 184 → 119 KB)
 
 9 trang `data-page="policy"` có HTML tĩnh đầy đủ, chỉ cần JS render menu

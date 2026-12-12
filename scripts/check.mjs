@@ -297,6 +297,55 @@ check(
 );
 check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && routerJs.includes("mouseover"));
 
+/* ---------- Accessibility + typography (học từ diepxuan.com) ---------- */
+{
+  const htmlFiles = files.filter((x) => x.endsWith(".html"));
+  /* Skip link: thuộc tính ĐẦU TIÊN trong <body>, trỏ tới #main.
+     Người dùng bàn phím / trình đọc màn hình không phải Tab qua ~20 link
+     menu ở mỗi trang. Dùng `left:-9999px` (KHÔNG display:none — như vậy
+     phần tử không focus được). */
+  for (const f of htmlFiles) {
+    /* relPath tính từ root nên có tiền tố "src/" — bỏ đi để trỏ docs/. */
+    const rel = relPath(f).replace(/^src\//, "");
+    const out = readFileSync(join(DOCS, rel), "utf8");
+    check(
+      "a11y: " + rel + " có skip link ngay đầu <body>",
+      /<body[^>]*><a class="skip-link" href="#main">/.test(out),
+      (out.match(/<body[^>]*>.{0,60}/) || [""])[0]
+    );
+    check("a11y: " + rel + " <main> có id=\"main\"", /<main id="main"/.test(out));
+  }
+  check(
+    "a11y: CSS .skip-link dùng left:-9999px (không display:none)",
+    /\.skip-link \{[\s\S]{0,200}left: -9999px/.test(css) && !/\.skip-link \{[\s\S]{0,100}display: none/.test(css)
+  );
+  check("a11y: CSS .skip-link:focus hiện ra (left:0)", /\.skip-link:focus \{[\s\S]{0,100}left: 0/.test(css));
+  /* aria-current: screen reader đọc "trang hiện tại". Trước đây chỉ đổi màu
+     CSS → chỉ người nhìn thấy mới biết. */
+  check(
+    "a11y: setNavActive set aria-current (cả app.js và shell.js)",
+    /el\.setAttribute\("aria-current", "page"\)/.test(appJs) &&
+      /el\.setAttribute\("aria-current", "page"\)/.test(readFileSync(join(SRC, "assets/js/shell.js"), "utf8"))
+  );
+  /* -webkit-text-size-adjust: iOS phóng chữ khi xoay ngang nếu thiếu. */
+  check(
+    "CSS: có -webkit-text-size-adjust (iOS không phóng chữ khi xoay ngang)",
+    css.includes("-webkit-text-size-adjust: 100%")
+  );
+  /* clamp() cho heading: bỏ media query override, co giãn liên tục.
+     Tham khảo diepxuan.com `font-size: clamp(28px, 5vw, 44px)`. */
+  check("CSS: .hero h1 dùng clamp()", /\.hero h1 \{[^}]*font-size: clamp\(/.test(css));
+  check("CSS: .section h2 dùng clamp()", /\.section h2 \{[^}]*font-size: clamp\(/.test(css));
+  check("CSS: .page-title dùng clamp()", /\.page-title \{[^}]*font-size: clamp\(/.test(css));
+  check("CSS: .detail-info h1 dùng clamp()", /\.detail-info h1 \{[^}]*font-size: clamp\(/.test(css));
+  /* Không còn override font-size cho 4 heading này trong media query. */
+  check(
+    "CSS: KHÔNG còn font-size override cho 4 heading trong media query",
+    !/\n\s*\.hero h1 \{ font-size: (?!clamp)/.test(css.replace(/font-size: clamp\([^)]*\)/g, "")) &&
+      !/\n\s*\.page-title \{ font-size: (?!clamp)/.test(css.replace(/font-size: clamp\([^)]*\)/g, ""))
+  );
+}
+
 /* ---------- Tách shell.js cho 9 trang policy ----------
    Trang policy có HTML TĨNH đầy đủ, chỉ cần JS render menu/footer/nút Zalo.
    Trước đây tải app.js 88,5 KB (26,3 KB gzip) chỉ để làm việc đó. */
