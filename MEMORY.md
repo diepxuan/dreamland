@@ -1,5 +1,7 @@
 # MEMORY — backlog kỹ thuật dreamlandvn.com
 
+> Chuẩn hoá 2026-12-17: runtime hiện tại DSH; workspace `/data/dreamland/`; Git: task/heartbeat tự tạo PR, chỉ commit + push lên PR mới hoặc PR đang mở liên quan, không push `main`, không tự merge/close. Ghi chú lịch sử giữ nguyên bối cảnh.
+
 Bộ nhớ dài hạn cho các session sau. Vai trò file này (không trùng lặp với các
 file khác):
 
