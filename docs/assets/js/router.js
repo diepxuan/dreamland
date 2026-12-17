@@ -237,6 +237,19 @@
 
   function start() {
     if (window.__DL_NO_ROUTER__) return;      /* escape hatch cho test */
+
+    /* CHỈ chạy router khi app.js đã nạp (nó phơi DreamLandUI.reboot()).
+       9 trang policy chỉ nạp shell.js (tách ở PR #40) — không có app.js,
+       không có catalog. Trước đây router vẫn chặn click và swap <main>:
+       trang danh mục hiện ra 24 thẻ (HTML prerender) nhưng KHÔNG có
+       listener nào → gõ ô tìm kiếm 24→24 thẻ, cuộn không load thêm,
+       aria-current không set. Trang "sống" nhưng chết tính năng.
+       Đo thực tế: path đổi sang /danh-muc/bo-suu-tap/, DreamLandUI =
+       undefined, lọc không chạy, load bất tận không chạy.
+       Không có DreamLandUI thì để trình duyệt điều hướng thật (MPA) —
+       đúng, vì policy là HTML tĩnh và trang đích sẽ nạp app.js của nó. */
+    if (!window.DreamLandUI) return;
+
     document.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPopState);
     /* Prefetch: hover (desktop) và focus bàn phím. */

@@ -1594,12 +1594,40 @@
         bindImageFallbacks(lb);
       }
     }
+    /* Giữ Tab TRONG lightbox (focus trap).
+       Đo thực tế trước khi có bước này: mở lightbox rồi Tab 6 lần →
+       skip-link, brand, input, nav — focus đi lòng vòng phía sau lớp che,
+       không phần tử nào trong dialog. Screen reader + người dùng bàn phím
+       không biết dialog đang mở.
+       Kỹ thuật: lấy danh sách nút focus được trong dialog; Tab ở phần tử
+       CUỐI → quay về ĐẦU; Shift+Tab ở ĐẦU → nhảy về CUỐI. */
+    function lbFocusables() {
+      var lb = document.getElementById("lightbox");
+      if (!lb || !lb.querySelectorAll) return [];
+      return Array.prototype.slice.call(lb.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])"))
+        .filter(function (el) { return !el.disabled && el.offsetParent !== null; });
+    }
     function onLbKey(e) {
       if (!e) return;
       if (e.key === "Escape") closeLightbox();
       else if (e.key === "ArrowLeft") { showImage(galIndex - 1); refreshLightbox(); }
       else if (e.key === "ArrowRight") { showImage(galIndex + 1); refreshLightbox(); }
+      else if (e.key === "Tab") {
+        var f = lbFocusables();
+        if (!f.length) return;
+        var first = f[0], last = f[f.length - 1];
+        var active = document.activeElement;
+        if (e.shiftKey && (active === first || active === document.getElementById("lightbox"))) {
+          e.preventDefault(); last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault(); first.focus();
+        }
+      }
     }
+    /* Trả focus về nút đã mở lightbox (a11y).
+       Không có bước này: đóng lightbox bằng Esc → focus rơi về <body>,
+       người dùng bàn phím mất chỗ, phải Tab lại từ đầu trang. */
+    var lbReturnFocus = null;
     function closeLightbox() {
       var lb = document.getElementById("lightbox");
       if (lb && lb.parentNode && lb.parentNode.removeChild) lb.parentNode.removeChild(lb);
@@ -1607,6 +1635,12 @@
         document.removeEventListener("keydown", onLbKey);
         lbKeyOn = false;
       }
+      /* Trả focus về nút mở. `isConnected` kiểm phần tử còn trong DOM —
+         SPA nav có thể đã thay <main> trong lúc lightbox mở. */
+      if (lbReturnFocus && lbReturnFocus.isConnected !== false) {
+        try { lbReturnFocus.focus(); } catch (e) {}
+      }
+      lbReturnFocus = null;
     }
     function openLightbox() {
       if (!galCount()) return;
@@ -1618,6 +1652,8 @@
       lb.setAttribute("id", "lightbox");
       lb.setAttribute("role", "dialog");
       lb.setAttribute("aria-label", "Xem ảnh lớn");
+      /* tabindex=-1 để focus được bằng JS mà không thêm vào thứ tự Tab. */
+      lb.setAttribute("tabindex", "-1");
       lb.innerHTML = lightboxHTML();
       bindImageFallbacks(lb);
       lb.addEventListener("click", function (e) {
@@ -1631,7 +1667,16 @@
         else if (a === "prev") { showImage(galIndex - 1); refreshLightbox(); }
         else if (a === "next") { showImage(galIndex + 1); refreshLightbox(); }
       });
+      /* Lưu nút đã mở để trả focus khi đóng. */
+      lbReturnFocus = document.activeElement && document.activeElement !== document.body
+        ? document.activeElement
+        : document.querySelector(".main-btn");
       body.appendChild(lb);
+      /* Đưa focus VÀO lightbox. Không có bước này: Tab vẫn đi qua các link
+         của trang phía sau (đo thực tế: Tab 6 lần → skip-link, brand, input,
+         nav — KHÔNG phần tử nào trong lightbox), screen reader không biết
+         dialog đã mở. */
+      try { lb.focus({ preventScroll: true }); } catch (e) { try { lb.focus(); } catch (e2) {} }
       if (document.addEventListener) {
         document.addEventListener("keydown", onLbKey);
         lbKeyOn = true;
@@ -1665,14 +1710,16 @@
       if (otherAxis && axes.otherVals.length > 1) {
         var otherBtns = axes.otherVals.map(function (ov) {
           var ok = hasVariantFor(variants, state.size, ov, otherAxis.name);
-          return '<button type="button" class="opt' + (ov === state.other ? " active" : "") + '" data-other="' + esc(ov) + '"' + (ok ? "" : " disabled") + ">" + esc(ov) + "</button>";
+          /* aria-pressed: screen reader đọc được nút nào ĐANG CHỌN. Trước
+             đây chỉ thêm class .active — chỉ người nhìn thấy màu mới biết. */
+          return '<button type="button" class="opt' + (ov === state.other ? " active" : "") + '" aria-pressed="' + (ov === state.other ? "true" : "false") + '" data-other="' + esc(ov) + '"' + (ok ? "" : " disabled") + ">" + esc(ov) + "</button>";
         }).join("");
         pickerHTML += '<h3>Chọn ' + esc(otherAxis.name.toLowerCase()) + '</h3><div class="opt-row" id="other-picker">' + otherBtns + "</div>";
       }
       if (axes.sizes.length > 1) {
         var sizeBtns = axes.sizes.map(function (s) {
           var ok = hasVariantFor(variants, s, state.other, otherAxis ? otherAxis.name : null);
-          return '<button type="button" class="opt' + (s === state.size ? " active" : "") + '" data-size="' + esc(s) + '"' + (ok ? "" : " disabled") + ">" + esc(s) + "</button>";
+          return '<button type="button" class="opt' + (s === state.size ? " active" : "") + '" aria-pressed="' + (s === state.size ? "true" : "false") + '" data-size="' + esc(s) + '"' + (ok ? "" : " disabled") + ">" + esc(s) + "</button>";
         }).join("");
         pickerHTML += '<h3>Chọn kích thước</h3><div class="opt-row" id="size-picker">' + sizeBtns + "</div>";
       }

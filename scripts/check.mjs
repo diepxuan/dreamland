@@ -350,6 +350,43 @@ check("router.js: prefetch khi hover/focus", routerJs.includes("prefetch") && ro
   );
 }
 
+/* ---------- 3 bug SPA/a11y phát hiện khi kiểm lại (PR này) ---------- */
+{
+  /* BUG 1: router chạy trên trang policy (chỉ có shell.js, KHÔNG có app.js).
+     Router chặn click + swap <main> → trang danh mục hiện 24 thẻ (HTML
+     prerender) nhưng KHÔNG listener → gõ tìm kiếm 24→24, cuộn không load,
+     aria-current không set. Đo thật: DreamLandUI=undefined. */
+  check(
+    "router: chỉ start khi DreamLandUI tồn tại (policy chỉ có shell.js)",
+    /if \(!window\.DreamLandUI\) return;/.test(routerJs)
+  );
+  /* BUG 2a: lightbox mở → focus phải vào dialog, không rơi về body. */
+  check("lightbox: có tabindex=-1 để focus được", /lb\.setAttribute\("tabindex", "-1"\)/.test(appJs));
+  check("lightbox: openLightbox() focus vào dialog", /lb\.focus\(\{ preventScroll: true \}\)/.test(appJs));
+  /* BUG 2b: đóng → trả focus về nút mở. */
+  check("lightbox: lưu nút mở (lbReturnFocus)", /lbReturnFocus\s*=/.test(appJs));
+  check("lightbox: closeLightbox() trả focus về nút mở", /lbReturnFocus\.focus\(\)/.test(appJs));
+  /* BUG 2c: Tab không được thoát ra sau lớp che (focus trap). */
+  check("lightbox: có hàm lbFocusables()", /function lbFocusables\(\)/.test(appJs));
+  check(
+    "lightbox: focus trap (Tab cuối→đầu, Shift+Tab đầu→cuối)",
+    /active === last[\s\S]{0,80}first\.focus\(\)/.test(appJs) &&
+      /e\.shiftKey[\s\S]{0,120}last\.focus\(\)/.test(appJs)
+  );
+  /* BUG 3: aria-pressed trên nút chọn kích thước/màu. */
+  check(
+    "a11y: nút biến thể có aria-pressed (không chỉ class .active)",
+    /class="opt' \+ \(s === state\.size \? " active" : ""\) \+ '" aria-pressed="/.test(appJs) &&
+      /class="opt' \+ \(ov === state\.other \? " active" : ""\) \+ '" aria-pressed="/.test(appJs)
+  );
+  /* Prerender phải sinh aria-pressed trong HTML tĩnh (không chỉ sau JS). */
+  const detailHtml = readFileSync(join(DOCS, "san-pham/tp-12/index.html"), "utf8");
+  check(
+    "a11y: HTML prerender có aria-pressed trên nút biến thể",
+    /aria-pressed="true"/.test(detailHtml) && /aria-pressed="false"/.test(detailHtml)
+  );
+}
+
 /* ---------- Accessibility + typography (học từ diepxuan.com) ---------- */
 {
   const htmlFiles = files.filter((x) => x.endsWith(".html"));

@@ -125,7 +125,7 @@ cần chạy tay khi thêm ảnh ngoài luồng sync: `node scripts/thumbs.mjs`
 ```bash
 node scripts/build.mjs --check      # OK — file dẫn xuất đồng bộ
 node scripts/prerender.mjs --check  # OK — 645 trang prerender đồng bộ
-node scripts/check.mjs              # 768 PASS, 0 FAIL
+node scripts/check.mjs              # 775 PASS, 0 FAIL
 ```
 
 Ba lệnh trên phải xanh. `check.mjs` cũng tự gọi 2 lệnh `--check` nên chạy
@@ -266,6 +266,8 @@ Repo dùng **squash merge** — mọi commit trên `main` có 1 parent + hậu t
 | **`url()` trong CSS không dùng `<base>`** | `style="--cover:url(assets/...)"` resolve theo `/assets/css/` → `/assets/css/assets/...` 404. Phải dùng `/assets/...` (hàm `absAssetUrl`) |
 | **Khai `aspect-ratio` ở 2 nơi** | `.card > a` và `.card-media` cùng set → cái sau ghi đè, khung luôn 1/1 dù `--ratio:0.75`. Một nguồn sự thật duy nhất |
 | **`clamp(var(--x))` trong CSS** | Chrome không tính được → trả giá trị mặc định. Clamp trong JS rồi ghi biến |
+| **Router chạy trên trang không có `app.js`** | Trang policy chỉ nạp `shell.js` → router chặn click + swap `<main>` nhưng không listener nào → tìm kiếm/cuộn/`aria-current` chết, **không có JS error**. Nay `if (!window.DreamLandUI) return;` đầu `start()` |
+| **Lightbox không trap focus** | Tab đi vòng phía sau lớp che; Esc xong focus về `<body>` (người dùng bàn phím mất chỗ). Nay `tabindex=-1` + `lb.focus()` + `lbFocusables()` trap + trả focus |
 | **Quên chạy `thumbs.mjs` sau khi thêm ảnh** | Ảnh không có -600/-800/-88 → `check.mjs` đỏ → PR sync không merge được. Đo 12/2026: 142/632 ảnh thiếu. Nay `sync.yml` tự chạy, assertion chặn thứ tự images → thumbs → check |
 | **`rm -rf docs` khi test** | **Xoá 1.246 ảnh crawl** (output duy nhất, không sinh lại được) → production 404 toàn bộ ảnh. Đã xảy ra ở PR #26 |
 
