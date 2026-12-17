@@ -228,6 +228,10 @@ bộ ảnh. Chỉ chặn `/data/product/`.
 
 ## 10. Push và PR
 
+- Mỗi task = 1 branch mới = 1 PR mới, hoặc cập nhật PR đang mở liên quan.
+- Được tự tạo PR cho task/heartbeat; chỉ commit + push lên nhánh PR mới hoặc PR đang mở liên quan; không push main; không tự merge/close.
+- Chỉ merge/revert/close khi Sếp yêu cầu rõ.
+
 ```bash
 # Kiểm tra đang ở nhánh nào TRƯỚC khi push
 git branch --show-current
