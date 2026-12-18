@@ -9,6 +9,13 @@ không backend.
 - **Catalog:** 516 sản phẩm · 4.785 biến thể · 128 danh mục · 1.246 ảnh WebP
 - **URL chính:** `/` · `/danh-muc/` · `/danh-muc/<slug>/` · `/san-pham/<id>/` · `/<trang>.html`
 
+**Ngôn ngữ dự án: tiếng Việt.** Trả lời, commit message, PR, CHANGELOG,
+comment trong code, tài liệu — **tất cả tiếng Việt**. Chỉ giữ tiếng Anh cho
+tên lệnh/file/API (`git`, `pushState`, `aria-current`), thuật ngữ không có
+tương đương ngắn (`SPA`, `prerender`, `gzip`, `CLS`), tên riêng/thương hiệu
+(`DreamLand`, `Everon`). Thuật ngữ tiếng Anh lần đầu thì kèm giải thích tiếng
+Việt. Quy tắc đầy đủ: `AGENTS.md` §0a.
+
 ---
 
 ## 1. Kiến trúc: `src/` (nguồn) ↔ `docs/` (output)
@@ -129,7 +136,7 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 |---|---|---|
 | `scripts/build.mjs` | 379 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
 | `scripts/prerender.mjs` | 556 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 2.210 dòng | **775 assertion** — gate bắt buộc. |
+| `scripts/check.mjs` | 2.241 dòng | **782 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +147,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 775 assertion
+node scripts/check.mjs              # 6. gate 782 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -642,7 +649,7 @@ workflow, phải chạy tay — sync thêm ảnh mới là PR đỏ vì thiếu 
 
 ---
 
-## 4. Gate `check.mjs` — 775 assertion
+## 4. Gate `check.mjs` — 782 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.

@@ -7,6 +7,38 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #44 — Quy tắc ngôn ngữ: LUÔN TIẾNG VIỆT (vào tài liệu + gate)
+
+Anh yêu cầu "cập nhật tài liệu dự án để luôn sử dụng tiếng Việt". Nguyên nhân:
+em đã **3 lượt trả lời bằng tiếng Anh** dù anh yêu cầu rõ.
+
+**Đã thêm quy tắc vào 2 tài liệu:**
+
+| File | Chỗ | Nội dung |
+|---|---|---|
+| `AGENTS.md` | **§0a** (đầu file, trước §0) | Bảng "Chỗ nào dùng tiếng Việt" + danh sách ĐƯỢC PHÉP giữ tiếng Anh + quy tắc viết |
+| `README.md` | ngay sau URL chính | Tóm tắt quy tắc + trỏ về AGENTS §0a |
+
+**Được phép giữ tiếng Anh** (không phải dịch): tên lệnh/file/API (`git`,
+`pushState`, `aria-current`), thuật ngữ không có tương đương ngắn (`SPA`,
+`prerender`, `gzip`, `CLS`), thương hiệu (`DreamLand`, `Everon`), fragment
+trong code block.
+
+**Gate (+5 assertion, 775 → 782):**
+
+- README nêu quy tắc LUÔN TIẾNG VIỆT
+- AGENTS có mục `## 0a. Ngôn ngữ` + nói rõ LUÔN TIẾNG VIỆT
+- README/AGENTS/CHANGELOG là tiếng Việt: **≥60% dòng có dấu**
+  (đo hiện tại: README 81%, AGENTS 74%, CHANGELOG 90%)
+
+**Test ngược 3 hướng:** thay "tiếng Việt"→"English" trong README → FAIL ·
+xoá §0a khỏi AGENTS → FAIL · CHANGELOG viết tiếng Anh → FAIL *"0.0% (0/2)"*.
+
+**Đáng chú ý:** gate **không thể** kiểm "đã trả lời người dùng bằng tiếng
+Việt chưa" — văn bản đó không nằm trong repo. Gate chỉ chặn được 2 thứ chắc
+chắn: tài liệu phải GHI RÕ quy tắc, và tài liệu phải THỰC SỰ là tiếng Việt.
+
+
 ### #43 — Kiểm lại 5 bug SPA + sửa 3 bug mới (a11y)
 
 Anh yêu cầu kiểm lại 5 bug SPA đã sửa ở PR #22, và sửa bug a11y.

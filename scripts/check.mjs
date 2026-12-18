@@ -2164,6 +2164,37 @@ check("thư viện: bấm Sau sang ảnh 2 / 3", gal.innerHTML.includes("2 / 3")
      đây mô tả router nhưng KHÔNG gọi tên SPA và không giải thích vì sao
      không dùng SPA thuần — người đọc sau dễ tưởng chỉ là MPA bình thường,
      hoặc "tối ưu" bằng cách bỏ prerender và làm hỏng SEO/deep link. */
+  /* LUÔN TIẾNG VIỆT — quy tắc bắt buộc (AGENTS.md §0a).
+     Đã xảy ra lỗi: 3 lượt trả lời bằng tiếng Anh dù người dùng yêu cầu rõ.
+     Gate không thay được việc kiểm "đã trả lời tiếng Việt chưa" (không có
+     văn bản đó trong repo), nhưng chặn được 2 thứ chắc chắn phải có:
+       1. Tài liệu PHẢI ghi rõ quy tắc ngôn ngữ — session sau đọc sẽ thấy.
+       2. Tài liệu PHẢI thực sự là tiếng Việt (nhiều dòng có dấu), không
+          phải file tiếng Anh lọt vào. */
+  check(
+    "ngôn ngữ: README nêu quy tắc LUÔN TIẾNG VIỆT",
+    /tiếng Việt/i.test(readme) && /ngôn ngữ/i.test(readme)
+  );
+  check(
+    "ngôn ngữ: AGENTS.md có mục 0a ngôn ngữ + nói rõ LUÔN TIẾNG VIỆT",
+    /## 0a\. Ngôn ngữ/.test(agents) && /LUÔN TIẾNG VIỆT/.test(agents)
+  );
+  /* Đo tỉ lệ dòng có dấu tiếng Việt: >60% là tài liệu Việt; thấp hơn thì đã
+     bị thay bằng tiếng Anh. Ngưỡng 60% cho phép code block/ASCII. */
+  {
+    const vnRe = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i;
+    for (const [name, text] of [["README.md", readme], ["AGENTS.md", agents], ["CHANGELOG.md", changelog]]) {
+      const lines = text.split("\n").filter((l) => l.trim());
+      const vn = lines.filter((l) => vnRe.test(l)).length;
+      const pct = lines.length ? (vn / lines.length) * 100 : 0;
+      check(
+        "ngôn ngữ: " + name + " là tiếng Việt (≥60% dòng có dấu)",
+        pct >= 60,
+        pct.toFixed(1) + "% (" + vn + "/" + lines.length + ")"
+      );
+    }
+  }
+
   check(
     "tài liệu: README nêu rõ kiến trúc SPA + prerender (mô hình lai)",
     /SPA/i.test(readme) && /prerender/i.test(readme) && /không\s+reload|không reload/i.test(readme)
