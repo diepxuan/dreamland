@@ -7,6 +7,123 @@ Ghi lại thay đổi lớn. Định dạng: `Ngày — PR — Việc`. Chi ti�
 
 ## 01/12/2026
 
+### #44 — Quy tắc ngôn ngữ: LUÔN TIẾNG VIỆT (vào tài liệu + gate)
+
+Anh yêu cầu "cập nhật tài liệu dự án để luôn sử dụng tiếng Việt". Nguyên nhân:
+em đã **3 lượt trả lời bằng tiếng Anh** dù anh yêu cầu rõ.
+
+**Đã thêm quy tắc vào 2 tài liệu:**
+
+| File | Chỗ | Nội dung |
+|---|---|---|
+| `AGENTS.md` | **§0a** (đầu file, trước §0) | Bảng "Chỗ nào dùng tiếng Việt" + danh sách ĐƯỢC PHÉP giữ tiếng Anh + quy tắc viết |
+| `README.md` | ngay sau URL chính | Tóm tắt quy tắc + trỏ về AGENTS §0a |
+
+**Được phép giữ tiếng Anh** (không phải dịch): tên lệnh/file/API (`git`,
+`pushState`, `aria-current`), thuật ngữ không có tương đương ngắn (`SPA`,
+`prerender`, `gzip`, `CLS`), thương hiệu (`DreamLand`, `Everon`), fragment
+trong code block.
+
+**Gate (+5 assertion, 775 → 782):**
+
+- README nêu quy tắc LUÔN TIẾNG VIỆT
+- AGENTS có mục `## 0a. Ngôn ngữ` + nói rõ LUÔN TIẾNG VIỆT
+- README/AGENTS/CHANGELOG là tiếng Việt: **≥60% dòng có dấu**
+  (đo hiện tại: README 81%, AGENTS 74%, CHANGELOG 90%)
+
+**Test ngược 3 hướng:** thay "tiếng Việt"→"English" trong README → FAIL ·
+xoá §0a khỏi AGENTS → FAIL · CHANGELOG viết tiếng Anh → FAIL *"0.0% (0/2)"*.
+
+**Đáng chú ý:** gate **không thể** kiểm "đã trả lời người dùng bằng tiếng
+Việt chưa" — văn bản đó không nằm trong repo. Gate chỉ chặn được 2 thứ chắc
+chắn: tài liệu phải GHI RÕ quy tắc, và tài liệu phải THỰC SỰ là tiếng Việt.
+
+
+### #43 — Kiểm lại 5 bug SPA + sửa 3 bug mới (a11y)
+
+Anh yêu cầu kiểm lại 5 bug SPA đã sửa ở PR #22, và sửa bug a11y.
+
+## 5 bug cũ: VẪN được sửa đúng
+
+Đo bằng Chromium thật (không đọc code):
+
+| Bug | Đo được | Kết luận |
+|---|---|---|
+| Rò rỉ listener | 5 lần nav → listener click = **1** (trước là 6) | ✅ |
+| JSON-LD tích luỹ | 6 lần nav → **3 thẻ**, 1 Product | ✅ |
+| JSON-LD trùng lần đầu | 3 thẻ, 1 Product, 1 Breadcrumb | ✅ |
+| Hero dính | sang `/san-pham/tp-12/`: **không hero**, h1 = "TP 12" | ✅ |
+| Drawer không đóng | sau nav: header `nav-open` = false, overflow = visible | ✅ |
+| SPA không reload | marker `window.__m` = **KEEP** | ✅ |
+
+## 3 bug MỚI phát hiện
+
+### 1. Router chạy trên trang KHÔNG có `app.js` (policy → nội dung)
+
+`shell.js` cho 9 trang policy mới tách ở PR #40. Router vẫn chặn click +
+swap `<main>` nhưng **không có listener nào**:
+
+```
+vào /danh-muc/bo-suu-tap/ từ trang policy:
+  path đổi đúng, 24 thẻ hiện ra (HTML prerender)
+  DreamLandUI = undefined
+  gõ tìm kiếm 24 → 24 thẻ (KHÔNG lọc)
+  cuộn 5 lần → vẫn 24 thẻ (KHÔNG load thêm)
+  aria-current = null
+  0 JS error
+```
+
+Trang "sống" nhưng **chết toàn bộ tính năng**, và **không có lỗi nào báo**.
+
+Sửa: `if (!window.DreamLandUI) return;` đầu `start()` → trình duyệt điều
+hướng thật (MPA). Trang đích tự nạp `app.js` của nó.
+
+### 2. Lightbox: focus kẹt ngoài + không trả lại
+
+```
+mở lightbox → Tab 6 lần → skip-link, brand, input, nav
+                          (KHÔNG phần tử nào trong dialog)
+Esc → focus về BODY
+```
+
+Sửa: `tabindex="-1"` + `lb.focus()` khi mở · `lbFocusables()` trap
+Tab/Shift+Tab (Tab cuối → đầu, Shift+Tab đầu → cuối) · `lbReturnFocus`
+trả focus về nút mở.
+
+Đo sau khi sửa: Tab **8 lần** đều trong lightbox · Esc → focus về
+`BUTTON.main-btn`.
+
+### 3. Nút biến thể không có `aria-pressed`
+
+`<button class="opt active">160 x 200</button>` — screen reader đọc
+"160 x 200" mà **không biết đang chọn**. Sửa: `aria-pressed="true/false"`
+cho cả `data-size` và `data-other` (cả HTML prerender: 1 true + 2 false).
+
+## Đính chính về phạm vi test
+
+Lúc đầu nghi **Tab-nhảy-về-đầu-sau-Back** là lỗi router. Em chạy **baseline
+MPA** (`__DL_NO_ROUTER__ = true`):
+
+```
+MPA: scroll 1151 → Back 1169 → Tab → 0     ← GIỐNG HỆT có router
+```
+
+Đó là **hành vi trình duyệt**, không phải lỗi router. Đã đo trước khi kết luận.
+
+## Gate (+9 assertion, 768 → 775)
+
+router chỉ start khi có DreamLandUI · lightbox tabindex · focus vào dialog ·
+lưu nút mở · trả focus · `lbFocusables()` · focus trap 2 chiều · aria-pressed
+2 nguồn · HTML prerender có aria-pressed.
+
+**Test ngược 3 hướng:** bỏ guard router → FAIL · bỏ focus trap → FAIL ·
+bỏ aria-pressed → FAIL.
+
+**Chromium:** policy→danh mục giờ nạp `app.js` (lọc "chăn" → 38 kết quả,
+aria-current="page") · SPA trên trang nội dung vẫn KHÔNG reload
+(marker KEEP) · lightbox trap + trả focus · aria-pressed hoạt động.
+
+
 ### #42 — Ảnh chữ nhật không bị cắt + lưu kích thước ảnh
 
 Anh báo: "ảnh catalog là chữ nhật, hình vuông hiện tại làm mất ảnh 2 đầu".

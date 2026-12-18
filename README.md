@@ -9,6 +9,13 @@ không backend.
 - **Catalog:** 516 sản phẩm · 4.785 biến thể · 128 danh mục · 1.246 ảnh WebP
 - **URL chính:** `/` · `/danh-muc/` · `/danh-muc/<slug>/` · `/san-pham/<id>/` · `/<trang>.html`
 
+**Ngôn ngữ dự án: tiếng Việt.** Trả lời, commit message, PR, CHANGELOG,
+comment trong code, tài liệu — **tất cả tiếng Việt**. Chỉ giữ tiếng Anh cho
+tên lệnh/file/API (`git`, `pushState`, `aria-current`), thuật ngữ không có
+tương đương ngắn (`SPA`, `prerender`, `gzip`, `CLS`), tên riêng/thương hiệu
+(`DreamLand`, `Everon`). Thuật ngữ tiếng Anh lần đầu thì kèm giải thích tiếng
+Việt. Quy tắc đầy đủ: `AGENTS.md` §0a.
+
 ---
 
 ## 1. Kiến trúc: `src/` (nguồn) ↔ `docs/` (output)
@@ -21,8 +28,8 @@ nào là nguồn, file nào là output.
 src/                          NGUỒN — sửa tay
 ├── assets/
 │   ├── css/style.css         CSS (767 dòng, mobile-first)
-│   ├── js/app.js             Render + dữ liệu (1.922 dòng)
-│   ├── js/router.js          Router client (259 dòng)
+│   ├── js/app.js             Render + dữ liệu (1.969 dòng)
+│   ├── js/router.js          Router client (272 dòng)
 │   ├── img/                  CHỈ logo + og image (2 file)
 │   └── templates/            layout.mjs (HEADER/FOOTER) + 2 khuôn prerender
 ├── data/
@@ -129,7 +136,7 @@ Toàn bộ dùng **module lõi Node**, không `package.json`, không thư viện
 |---|---|---|
 | `scripts/build.mjs` | 379 dòng | `src/` → `docs/`: copy assets/data/HTML, sinh `catalog.json`, `product/*.json`, `sitemap.xml`, `robots.txt`, `.nojekyll`, `CNAME`. Có `--check`. |
 | `scripts/prerender.mjs` | 556 dòng | Sinh **645 trang HTML tĩnh** cho Google. Có `--check`. |
-| `scripts/check.mjs` | 2.173 dòng | **768 assertion** — gate bắt buộc. |
+| `scripts/check.mjs` | 2.241 dòng | **782 assertion** — gate bắt buộc. |
 | `scripts/sync/*` | 1.467 dòng | Cào dữ liệu dreamland.vn (scrape/validate/images/diff). |
 
 ### Thứ tự chạy
@@ -140,7 +147,7 @@ node scripts/sync/images.mjs        # 2. tải ảnh WebP
 node scripts/sync/validate.mjs      # 3. safety gate
 node scripts/build.mjs              # 4. sinh output
 node scripts/prerender.mjs          # 5. 645 trang tĩnh
-node scripts/check.mjs              # 6. gate 768 assertion
+node scripts/check.mjs              # 6. gate 782 assertion
 ```
 
 `prerender.mjs` **phải chạy sau** `build.mjs` (cần `catalog.json` mới).
@@ -205,6 +212,19 @@ neo vào năm: `new Date().getUTCFullYear() + "-12-31"`.
 
 Thêm: **focus** sau điều hướng rơi về `<body>` → `announceFocus()` đưa về
 `<main>` (a11y). Chỉ chạy khi người dùng bấm, không khi Back/Forward.
+
+**Kiểm lại 13/12/2026 — 5 bug trên VẪN được sửa đúng. Nhưng tìm thêm 3 bug mới:**
+
+| Bug | Vì sao mới lộ ra | Sửa |
+|---|---|---|
+| **Policy → nội dung: router chạy mà KHÔNG có `app.js`** | `shell.js` cho 9 trang policy mới tách ở PR #40. Router vẫn chặn click + swap `<main>` → trang danh mục hiện 24 thẻ (HTML prerender) nhưng **không một listener nào**: gõ tìm kiếm 24→24 thẻ, cuộn không load thêm, `aria-current` không set. `DreamLandUI = undefined` | Router `return` ngay nếu `!window.DreamLandUI` → để trình duyệt điều hướng thật (MPA). Trang đích tự nạp `app.js` |
+| **Lightbox: focus kẹt ở ngoài + không trả lại** | Mở lightbox rồi Tab 6 lần → skip-link, brand, input, nav — **không phần tử nào trong dialog**. Esc xong focus về `<body>` | `tabindex="-1"` + `lb.focus()` khi mở · `lbFocusables()` trap Tab/Shift+Tab trong dialog · `lbReturnFocus` trả focus về nút mở |
+| **Nút biến thể không có `aria-pressed`** | Chỉ có class `.active` — screen reader đọc "TP 12" mà **không biết đang chọn** | `aria-pressed="true/false"` cho cả `data-size` và `data-other` (cả trong HTML prerender) |
+
+> **Đính chính về phạm vi test:** lúc đầu nghi Tab-nhảy-về-đầu-sau-Back là lỗi
+> router. Chạy **baseline MPA** (tắt router bằng `__DL_NO_ROUTER__`) → MPA **cũng
+> vậy** (`Back` → focus `BODY` → `Tab` → scroll 0). Đó là hành vi trình duyệt,
+> không phải lỗi router. Đã đo trước khi kết luận.
 
 ### 3.3 Tách dữ liệu: catalog nhẹ + 1 file/SP
 
@@ -629,7 +649,7 @@ workflow, phải chạy tay — sync thêm ảnh mới là PR đỏ vì thiếu 
 
 ---
 
-## 4. Gate `check.mjs` — 768 assertion
+## 4. Gate `check.mjs` — 782 assertion
 
 Chạy mỗi PR + mỗi push `main` (`.github/workflows/check.yml`). Không cần
 browser, không gọi mạng.
